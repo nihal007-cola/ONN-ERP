@@ -1,0 +1,40 @@
+# Secrets & environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+config/*.json
+config/tunnel_token.txt
+
+# Upstream ERPNext clone (tracked separately)
+erpnext/src/
+
+# Runtime data & backups
+data/
+backups/
+*.sql
+*.dump
+*.sqlite3
+logs/
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Node / Frontend
+node_modules/
+dist/
+build/
+.vite/
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
+*.swp
