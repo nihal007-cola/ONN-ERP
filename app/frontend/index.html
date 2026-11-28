@@ -340,6 +340,19 @@
                     <span>Users</span>
                     <span class="badge-nav" id="usersCount">0</span>
                 </div>
+            
+                <!-- Admin Links -->
+                <div id="adminPanelSection" style="display: none;">
+                    <div class="nav-group-label">Admin</div>
+                    <div class="nav-item" onclick="openAddBusinessModal()">
+                        <i class="fas fa-building"></i>
+                        <span>Add Business</span>
+                    </div>
+                    <div class="nav-item" onclick="openAddUserModal()">
+                        <i class="fas fa-user-plus"></i>
+                        <span>Add User</span>
+                    </div>
+                </div>
             </nav>
 
             <div class="panel-footer">
@@ -350,21 +363,93 @@
                 <span class="status"><i class="fas fa-circle" style="color: var(--success);"></i> Live</span>
             </div>
         
-        <div id="adminPanelSection" style="display: none; margin-top: auto; padding: 16px; border-top: 1px solid var(--border);">
-            <h4 style="font-size: 12px; color: var(--text-muted); text-transform: uppercase; margin-bottom: 8px;">Admin</h4>
-            <button class="btn" style="width: 100%; margin-bottom: 8px;" onclick="openBusinessModal()">+ Add Business</button>
-            <button class="btn" style="width: 100%;" onclick="openUserModal()">+ Add User</button>
+        <div id="adminPanelSection" style="display: none;">
+            <div class="nav-section-title" style="margin-top: 16px;">ADMIN</div>
+            <a href="#" class="nav-item" onclick="showView('add-business'); return false;">
+                <span>Add Business</span>
+            </a>
+            <a href="#" class="nav-item" onclick="showView('add-user'); return false;">
+                <span>Add User</span>
+            </a>
         </div>
     
-        <!-- PLATFORM ADMIN SECTION -->
-        <div id="adminPanelSection" style="display: none; margin-top: auto; padding: 16px; border-top: 1px solid var(--border);">
-            <h4 style="font-size: 12px; color: var(--text-muted); text-transform: uppercase; margin-bottom: 8px;">Admin</h4>
-            <button class="btn" style="width: 100%; margin-bottom: 8px;" onclick="openBusinessModal()">+ Add Business</button>
-            <button class="btn" style="width: 100%;" onclick="openUserModal()">+ Add User</button>
+        </aside>
+
+    
+    
+    <!-- Add Business Modal -->
+    <div class="modal" id="addBusinessModal">
+        <div class="modal-box" style="max-width:500px;">
+            <button class="modal-close" onclick="closeModal('addBusinessModal')" aria-label="Close">&times;</button>
+            <h2><i class="fas fa-building"></i> Add Business</h2>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="bizName">Business Name <span class="required">*</span></label>
+                    <input type="text" id="bizName" placeholder="e.g. Sheriff Menswear" oninput="autoGenBizData()">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="bizSlug">Slug (Auto)</label>
+                    <input type="text" id="bizSlug" readonly style="background:var(--bg-main); color:var(--text-muted);">
+                </div>
+                <div class="form-group">
+                    <label for="bizId">Business ID (Auto)</label>
+                    <input type="text" id="bizId" readonly style="background:var(--bg-main); color:var(--text-muted);">
+                </div>
+            </div>
+            <div class="form-actions" style="margin-top:20px; text-align:right;">
+                <button class="btn btn-primary" onclick="saveBusiness()">Create Business</button>
+            </div>
         </div>
-    </aside>
+    </div>
+
+    <!-- Add User Modal -->
+    <div class="modal" id="addUserModal">
+        <div class="modal-box" style="max-width:500px;">
+            <button class="modal-close" onclick="closeModal('addUserModal')" aria-label="Close">&times;</button>
+            <h2><i class="fas fa-user-plus"></i> Add User</h2>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="userEmail">Email <span class="required">*</span></label>
+                    <input type="email" id="userEmail" placeholder="you@example.com">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="userName">Full Name <span class="required">*</span></label>
+                    <input type="text" id="userName" placeholder="John Doe">
+                </div>
+                <div class="form-group">
+                    <label for="userPass">Password <span class="required">*</span></label>
+                    <input type="password" id="userPass" placeholder="Min 8 characters">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="userBiz">Assign Business <span class="required">*</span></label>
+                    <select id="userBiz">
+                        <option value="">Loading businesses...</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="userRole">Role <span class="required">*</span></label>
+                    <select id="userRole">
+                        <option value="admin">Admin</option>
+                        <option value="manager">Manager</option>
+                        <option value="viewer" selected>Viewer</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-actions" style="margin-top:20px; text-align:right;">
+                <button class="btn btn-primary" onclick="saveUser()">Create User</button>
+            </div>
+        </div>
+    </div>
+
 
     <div id="businessModal" class="modal" style="display: none;">
+ style="display: none;">
         <div class="modal-box">
             <div class="modal-header">
                 <h3>Add New Business</h3>
@@ -2104,8 +2189,8 @@
                 body: JSON.stringify({ id: id, slug: slug, name: name }) 
             });
             const data = await res.json();
-            if(res.ok) { alert('Business Created!'); closeBusinessModal(); }
-            else { alert('Error: ' + (data.detail || 'Unknown error')); }
+            if(res.ok) { if(typeof showToast !== 'undefined') showToast('Business created successfully.', 'success'); else showToast('Business created successfully.', 'success'); closeBusinessModal(); }
+            else { if(typeof showToast !== 'undefined') showToast((data.detail || 'Unknown error'), 'error'); else showToast((data.detail || 'Unknown error'), 'error'); }
         } catch(e) { alert('Network error: ' + e.message); }
     }
 
@@ -2120,13 +2205,93 @@
             const res = await fetch('/api/users/', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + localStorage.getItem('access_token') },
-                body: JSON.stringify({ email: email, full_name: full_name, password: password, role: 'operator', business_id: business_id })
+                body: JSON.stringify({ email: email, full_name: full_name, password: password, role: role, business_id: business_id })
             });
             const data = await res.json();
-            if(res.ok) { alert('User Invited Successfully!'); closeUserModal(); }
-            else { alert('Error: ' + (data.detail || 'Unknown error')); }
+            if(res.ok) { if(typeof showToast !== 'undefined') showToast('User added successfully.', 'success'); else showToast('User added successfully.', 'success'); closeUserModal(); }
+            else { if(typeof showToast !== 'undefined') showToast((data.detail || 'Unknown error'), 'error'); else showToast((data.detail || 'Unknown error'), 'error'); }
         } catch(e) { alert('Network error: ' + e.message); }
     }
+    </script>
+
+    
+
+    <script>
+    // Global Admin Functions
+    function openAddBusinessModal() { 
+        document.getElementById('addBusinessModal').classList.add('active'); 
+    }
+    function openAddUserModal() { 
+        fetchBusinessesForDropdown();
+        document.getElementById('addUserModal').classList.add('active'); 
+    }
+
+    function autoGenBizData() {
+        const name = document.getElementById('bizName').value;
+        if (!name) { document.getElementById('bizSlug').value = ''; document.getElementById('bizId').value = ''; return; }
+        const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+        document.getElementById('bizSlug').value = slug;
+        const prefix = slug.split('-').map(w => w[0]).join('').toUpperCase().substring(0, 3) || 'BIZ';
+        const randomSuffix = Math.floor(100 + Math.random() * 900);
+        document.getElementById('bizId').value = 'BIZ-' + prefix + '-' + randomSuffix;
+    }
+
+    async function fetchBusinessesForDropdown() {
+        try {
+            const res = await fetch('/api/businesses/', { headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') } });
+            if (res.ok) {
+                const businesses = await res.json();
+                const select = document.getElementById('userBiz');
+                if (select) {
+                    select.innerHTML = businesses.map(b => `<option value="${b.id}">${b.name} (${b.slug})</option>`).join('');
+                }
+            }
+        } catch(e) { console.error('Failed to fetch businesses', e); }
+    }
+
+    async function saveBusiness() {
+        const name = document.getElementById('bizName').value.trim();
+        if(!name) return alert("Please enter a Business Name");
+        const slug = document.getElementById('bizSlug').value;
+        const id = document.getElementById('bizId').value;
+        try {
+            const res = await fetch('/api/businesses/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + localStorage.getItem('access_token') },
+                body: JSON.stringify({ id: id, slug: slug, name: name }) 
+            });
+            const data = await res.json();
+            if(res.ok) { if(typeof showToast !== 'undefined') showToast('Business created successfully.', 'success'); else showToast('Business created successfully.', 'success'); window.location.reload(); }
+            else { if(typeof showToast !== 'undefined') showToast((data.detail || 'Unknown error'), 'error'); else showToast((data.detail || 'Unknown error'), 'error'); }
+        } catch(e) { alert('Network error: ' + e.message); }
+    }
+
+    async function saveUser() {
+        const email = document.getElementById('userEmail').value;
+        const full_name = document.getElementById('userName').value;
+        const password = document.getElementById('userPass').value;
+        const business_id = document.getElementById('userBiz').value;
+        const role = document.getElementById('userRole').value;
+        if(!email || !full_name || !password || !business_id || !role) return alert("Please fill all fields");
+        try {
+            const res = await fetch('/api/users/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + localStorage.getItem('access_token') },
+                body: JSON.stringify({ email: email, full_name: full_name, password: password, role: role, business_id: business_id })
+            });
+            const data = await res.json();
+            if(res.ok) { if(typeof showToast !== 'undefined') showToast('User added successfully.', 'success'); else showToast('User added successfully.', 'success'); window.location.reload(); }
+            else { if(typeof showToast !== 'undefined') showToast((data.detail || 'Unknown error'), 'error'); else showToast((data.detail || 'Unknown error'), 'error'); }
+        } catch(e) { alert('Network error: ' + e.message); }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const bizSlug = localStorage.getItem('activeBusinessSlug') || localStorage.getItem('business_slug');
+        if (bizSlug === 'platform-admin') {
+            const panel = document.getElementById('adminPanelSection');
+            if (panel) panel.style.display = 'block';
+        }
+    });
     </script>
 </body>
 </html>

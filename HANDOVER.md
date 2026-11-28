@@ -352,3 +352,14 @@ AMEND, DO NOT REBUILD.
 - **Dynamic Dropdowns:** The "Add User" modal now fetches all active businesses via `/api/businesses/` and populates the dropdown dynamically.
 - **Security:** Patched `businesses.py` and `users.py` to allow platform admins to manage tenants.
 - **Next Step:** M4-3 — Build the 6 missing frontend UI panels (RM Inspection, GRN, Issue RM, Internal FG, FG Inspection, FG Inventory) to complete the 10-stage workflow in the browser.
+
+---
+
+## Developer Rules & UI Patterns (M4) — 2026-11-29
+
+1. **No New JS:** Do not create new JavaScript functions or architectural layers unless specifically requested. Reuse what exists.
+2. **Toast Notifications:** Use the existing global `showToast(msg, type)` function for all success/error notifications. Do not use `alert()`.
+3. **Modal Design DNA:** All new modals must use `<div class="modal" id="...">` and `<div class="modal-box">` with a standard `<h2>` header and `<button class="modal-close">`. Do not use custom HTML structures.
+4. **Tenant Invariant:** There must be NO user without a `business_id`. The Platform Admin is a tenant (`platform-admin` / `BIZ-SYS-001`).
+5. **Injection Pattern:** Because the main `app.js` is scoped, any DOM-onclick handlers must have their corresponding JS defined directly inside `index.html` in a global `<script>` tag.
+6. **Admin Security:** Frontend hides the Admin panel if `activeBusinessSlug !== 'platform-admin'`. Backend strictly rejects `/api/businesses/` and `/api/users/` requests unless the JWT belongs to `BIZ-SYS-001`.

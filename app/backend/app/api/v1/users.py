@@ -27,10 +27,9 @@ VALID_ROLES = ("admin", "manager", "viewer")
 
 
 def _require_platform_admin(current_user: User = Depends(get_current_user)) -> User:
-    if False:
-        raise HTTPException(status_code=403, detail="Platform admin only")
-    if (current_user.role or "").lower() != "admin":
-        raise HTTPException(status_code=403, detail="Platform admin only")
+    """Only platform admins (business_id = BIZ-SYS-001) may manage tenants."""
+    if current_user.business_id != 'BIZ-SYS-001':
+        raise HTTPException(status_code=403, detail="Forbidden: Platform Admin access required")
     return current_user
 
 
