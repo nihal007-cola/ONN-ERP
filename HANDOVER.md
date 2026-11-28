@@ -159,3 +159,110 @@ curl -s -X POST http://127.0.0.1:8020/api/auth/login \
   -d '{"email":"admin@onnerp.com","password":"admin123","business_slug":"onn"}'
 docker exec onnerp-app-db psql -U onnerp -d onnerp -c "\dt"
 ```
+
+---
+
+## ONNerp Labelled Plan — added 2026-11-28
+
+### Source-of-truth rule
+Live > Disk > Dump. When they disagree, the dump loses. The dump is for reading file contents, not for asserting state.
+
+### Layer Map (L0–L4)
+- L0 Platform & Delivery — Chromebook host, Docker Compose, Cloudflare Tunnel, fallback page, ops dashboard
+- L1 Frontend — static HTML/JS/CSS served by FastAPI, calls /api/v1/*
+- L2 Granular Backend Compatibility — FastAPI + Postgres workflow truth (16 routers, 22 tables, 10-stage ledger, multi-tenant auth)
+- L3 Tally Compatibility — app/tally/ XML exporters/importers (EMPTY today)
+- L4 ERPNext v15 — unmodified Docker, money truth (containers up, no site created yet)
+
+### Milestones (tag every issue M#-# [L#]; anything else goes to Parked)
+- M0 Baseline & Truth (L0–L4 audit) — M0-1 git truth; M0-2 live-vs-disk diff; M0-3 DB identity onnerp/onnerp postgres:16; M0-4 re-dump schema+stats; M0-5 browser walkthrough login→BuyerOrder→BOM; M0-6 frontend→API path audit; M0-7 isolate awsol-register-dashboard on :9000; M0-8 layer health snapshot. DoD: contradictions closed, layer status green/red per layer, fresh schema, recorded walkthrough.
+- M1 Delivery & Fallback (L0) — M1-1 audit tunnel target; M1-2 static fallback page on Cloudflare Pages ("OfficesONN server is not up — contact OfficesONN"); M1-3 worker health probe; M1-4 runbook. DoD: Docker down shows fallback, up shows app.
+- M2 Chromebook Resilience (L0) — M2-1 restart:unless-stopped; M2-2 survive reboot; M2-3 tunnel auto-restart; M2-4 disk guard. DoD: reboot → URL live in 2 min.
+- M3 ERPNext Bring-Up (L4→L2) — M3-1 bench new-site; M3-2 API user+keys into .env; M3-3 rewrite erpnext/client.py; M3-4 grn.py→Purchase Receipt; M3-5 issue_rm.py→Material Issue, fg_inventory.py→Manufacture; M3-6 document two-DB contract. DoD: one GRN in UI → Purchase Receipt in ERPNext.
+- M4 10-Stage Workflow Complete (L2+L1) — M4-1 walk all 10 stages; M4-2 reverse transitions at every stage; M4-3 stage-lock guards everywhere; M4-4 audit-trail UI; M4-5 seed_dev.py; M4-6 SMTP config. DoD: fresh DB+seed+full walkthrough incl. reverse; OTP email received.
+- M5 Tally Layer (L3) — M5-1 define XML targets; M5-2 exporters.py; M5-3 importers.py; M5-4 /api/v1/tally/export router; M5-5 reconciliation report. DoD: export a month, import masters, zero-diff sample.
+- M6 Billing + POS (L2+L1→L4) — M6-1 GST invoice; M6-2 export invoice; M6-3 PDF generation; M6-4 POS page + /api/v1/pos/sale→ERPNext Sales Invoice+Delivery; M6-5 payment modes. DoD: one GST PDF; one POS sale→ERPNext invoice+stock decrement.
+- M7 Attendance & HR (L2+L1) — M7-1 Employee/AttendanceRecord/Shift models; M7-2 /api/v1/attendance; M7-3 grid UI; M7-4 optional ERPNext sync. DoD: 5 employees marked a day; grid shows it.
+- M8 Multi-Tenant Hardening & Ops Dashboard (L2+L0) — M8-1 enforce no user without business_id; M8-2 rebuild ops/dashboard; M8-3 nightly backups; M8-4 restore runbook. DoD: dashboard green/red per container; backup restores.
+- M9 MVP Release (all layers) — M9-1..M9-6 = M1,M2,M3,M4,M6,M8 done. DoD: one real user completes one buyer order end-to-end on public URL.
+
+### Session discipline
+Open every session with: "We are at M__-__, layer L__, DoD is ___." Every issue tagged M#-# [L#]; anything else goes to Parked. This session = M0 only (baseline + is-it-working-as-intended scoping). Do not touch M1–M9 in this session.
+
+### M0-8 Layer health snapshot (fill in when M0 complete)
+- L0: UNKNOWN
+- L1: UNKNOWN
+- L2: UNKNOWN
+- L3: EMPTY (expected)
+- L4: UP but NO SITE (expected)
+
+---
+
+## M0-8 Layer Health Snapshot — 2026-11-28
+
+### L0 Platform & Delivery
+- Docker Compose: up. app-backend, app-db, app-redis, erpnext-{db,redis,backend,frontend} healthy. 1 stale foreign container (awsol-register-dashboard-1 :9000). No onnerp-dashboard running (doc claim stale).
+- Cloudflare tunnel: process running (per fingerprint); target unverified — see M1-1.
+- Reboot resilience: UNKNOWN — see M2.
+- Fallback page when Docker down: MISSING — see M1-2/M1-3.
+
+### L1 Frontend
+- Pages: index.html, login.html — both serve 200.
+- app.js calls 22 endpoints. Matches live backend for: auth(old), businesses, users, bom, buyer-order, approval, rm-order, grn, master, utils.
+- MISSING frontend calls for 6 backend routers (internal-fg, rm-inspection, fg-inspection, fg-inventory, issue-rm, bom/save per-FG). UI is ~40% of the 10-stage cycle.
+
+### L2 Granular Backend (workflow truth)
+- Postgres 16.16, db onnerp, user onnerp. 22 tables.
+- 18 routers wired: old auth_router(/api/auth), businesses, users, master_data, master_inventory, buyer_order, bom, costing_approval, rm_order, rm_inspection, grn, issue_rm, internal_fg_order, fg_inspection, fg_inventory, reports, utils, google_sheets.
+- ORPHANED on disk (not wired, M4 delete list): api/v1/production.py, api/v1/tenants.py, api/v1/auth.py (newer /api/v1/auth).
+- Live login: POST /api/auth/login -> JWT with business_id BIZ-ONN-001. user id=2. Confirmed.
+- DB contents: 1 business (BIZ-ONN-001), 1 user (admin@onnerp.com). All workflow tables empty. `settings` table is EMPTY (risk: get_default_sizes_list behavior — see M4-1).
+- /app is bind-mounted from ~/ONNerp/app/backend — disk edits reflect live; no stale-container risk.
+
+### L3 Tally Compatibility
+- EMPTY. app/tally/ mounted at /app/tally. Zero code. Greenfield — same effort rebuild or amend.
+
+### L4 ERPNext v15
+- Containers running 18h. Image frappe/erpnext:v15.
+- NO SITE CREATED. :8080 is internal-only (no host binding) — even post-bench-new-site, requires compose port mapping.
+- No API key/user in .env. erpnext/client.py exists, unused by any router.
+
+### Resolved confusions (do not re-litigate)
+1. Git root = ~/ONNerp, HEAD=90ab930, only HANDOVER.md modified. Dump's "not a git repo" checked wrong path.
+2. 90ab930 vs 6f35b16 = parent/child, both real.
+3. DB = onnerp/onnerp Postgres 16.16. Dump's sneha_erp/awsol/psql17 retired.
+4. Code identity: bind-mounted, no stale-container risk.
+5. Old /api/auth is live; newer /api/v1/auth is orphaned (M4 deletes).
+6. production.py still on disk (dump's "removed" claim false) — orphaned, M4 deletes.
+7. :9000 = stale awsol-register-dashboard, not onnerp. onnerp-dashboard not running.
+8. /app/tally mount confirms L3 dir is app/tally/, not ops/tally/.
+
+### Baseline verdict
+Amend, do not rebuild. Data model is correct. Clutter = 3 dead files + 6 missing UI panels + 3 stale docs + 1 stale container. All priced into M1–M4. No architectural change needed.
+
+---
+
+## M0-9 Architecture Decision — 2026-11-28
+
+### Decision
+AMEND, DO NOT REBUILD.
+
+### Rationale
+- L2 data model is correct (Business → User(business_id) → WorkflowToken → ActivityLedger → InventorySnapshot). Event-sourced 10-stage ledger with freeze gates, versioning, snapshot deltas — already sophisticated and working.
+- 18 routers wired, 22 tables, JWT verified, seed (1 business + 1 admin) verified. Rebuild would throw away ~60% of L2 for no gain.
+- Clutter is small: 3 dead files (production.py, tenants.py, api/v1/auth.py), 6 missing frontend stage UIs, 3 stale docs, 1 stale foreign container. All priced into M0-8 snapshot and M1–M4.
+- Clutter does not need its own milestone. It is absorbed into M0-8 (baseline) + M4 (kill Stack B + build missing UI).
+
+### What "amend" means concretely
+- KEEP: all 22 tables, all 18 wired routers, JWT, seed, both frontend pages, L4 image, L0 compose + tunnel.
+- DELETE (in M4): api/v1/production.py, api/v1/tenants.py, api/v1/auth.py.
+- ADD: 6 missing frontend stage UIs (M4), real L3 tally code (M5), L0 fallback page + reboot resilience (M1+M2), L4 site + API + client.py + 3 hooks (M3).
+- POST-M0-9 rule: nothing outside M0 will start until this decision is committed.
+
+### Two-DB model confirmed (context for M3–M6)
+- L2 Postgres = workflow truth (buyer orders, BOM, WIP, RM inspections, GRN, sizes).
+- L4 ERPNext MariaDB = money/stock truth (valuation, GST, ledger, invoices).
+- They are complementary, not competing. ERPNext has no native concept of 10-stage WIP; L2 does. L2 does not do GST/ledger; L4 does.
+
+### Open sub-decision deferred to M3 (not blocking MVP)
+- For each transaction (GRN, Issue RM, FG Manufacture): does L2 post ONLY to L2 ledger, or to L2 + ERPNext PR/SE? Answer at M3 based on integration effort. Either is compatible with "amend".
