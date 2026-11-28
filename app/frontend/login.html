@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0c1220">
+    <script>
+    (function() {
+        try {
+            var t = localStorage.getItem('theme') || 'dark';
+            if (t === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+        } catch (e) {
+            document.documentElement.setAttribute('data-theme', 'dark');
+        }
+    })();
+    </script>
+    <title>ONN Apparel Production ERP — Sign in</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <style>
+        :root {
+            --bg-primary:      #eef1f6;
+            --bg-card:         #ffffff;
+            --bg-input:        #ffffff;
+            --text-primary:    #0d1b2e;
+            --text-secondary:  #56657a;
+            --text-muted:      #8895a8;
+            --border-color:    #e3e9f2;
+            --border-strong:   #d3dceb;
+            --accent:          #2b6cf4;
+            --accent-hover:    #1e5bd9;
+            --accent-soft:     rgba(43, 108, 244, 0.10);
+            --danger:          #db3b2e;
+            --danger-soft:     rgba(219, 59, 46, 0.10);
+            --shadow-sm:       0 1px 2px rgba(13, 27, 46, 0.05), 0 1px 1px rgba(13, 27, 46, 0.03);
+            --shadow-lg:       0 18px 40px rgba(13, 27, 46, 0.12), 0 2px 8px rgba(13, 27, 46, 0.06);
+            --radius-sm:       7px;
+            --radius-md:       9px;
+            --radius-lg:       12px;
+            --radius-xl:       16px;
+        }
+
+        [data-theme="dark"] {
+            --bg-primary:      #0c1220;
+            --bg-card:         #131c2c;
+            --bg-input:        #131c2c;
+            --text-primary:    #e5ecf6;
+            --text-secondary:  #93a1b8;
+            --text-muted:      #6b788e;
+            --border-color:    #22304a;
+            --border-strong:   #2d3d5a;
+            --accent:          #5a92ff;
+            --accent-hover:    #6ea1ff;
+            --accent-soft:     rgba(90, 146, 255, 0.14);
+            --danger:          #ff6b5e;
+            --danger-soft:     rgba(255, 107, 94, 0.14);
+            --shadow-sm:       0 1px 2px rgba(0, 0, 0, 0.32);
+            --shadow-lg:       0 18px 40px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        html, body {
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI',
+                         Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            font-size: 13px;
+            line-height: 1.45;
+            letter-spacing: -0.01em;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            padding-bottom: calc(20px + env(safe-area-inset-bottom));
+            color: var(--text-primary);
+            background:
+                radial-gradient(1200px 600px at 15% -10%, rgba(43, 108, 244, 0.10), transparent 60%),
+                radial-gradient(900px 500px at 90% 110%, rgba(43, 108, 244, 0.06), transparent 55%),
+                var(--bg-primary);
+            position: relative;
+            overflow-x: hidden;
+        }
+
+        /* Subtle grid pattern overlay for a Mac-app feel */
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            background-image:
+                linear-gradient(to right, rgba(13, 27, 46, 0.025) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(13, 27, 46, 0.025) 1px, transparent 1px);
+            background-size: 32px 32px;
+            mask-image: radial-gradient(ellipse at center, rgba(0,0,0,0.5), transparent 70%);
+            -webkit-mask-image: radial-gradient(ellipse at center, rgba(0,0,0,0.5), transparent 70%);
+            z-index: 0;
+        }
+
+        [data-theme="dark"] body {
+            background:
+                radial-gradient(1200px 600px at 15% -10%, rgba(90, 146, 255, 0.10), transparent 60%),
+                radial-gradient(900px 500px at 90% 110%, rgba(90, 146, 255, 0.05), transparent 55%),
+                var(--bg-primary);
+        }
+
+        .login-container {
+            width: 100%;
+            max-width: 380px;
+            position: relative;
+            z-index: 1;
+        }
+
+        .login-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-xl);
+            padding: 32px 28px 26px;
+            box-shadow: var(--shadow-lg);
+            transition: background 0.2s ease, border-color 0.2s ease;
+        }
+
+        .logo-section {
+            text-align: center;
+            margin-bottom: 24px;
+        }
+        .logo-section img {
+            width: 100%;
+            max-width: 180px;
+            height: auto;
+            display: block;
+            margin: 0 auto 12px;
+            filter: drop-shadow(0 2px 6px rgba(13, 27, 46, 0.06));
+        }
+        .logo-section h1 {
+            font-size: 17px;
+            font-weight: 600;
+            color: var(--text-primary);
+            letter-spacing: -0.02em;
+            margin-bottom: 2px;
+        }
+        .logo-section .subtitle {
+            font-size: 12px;
+            color: var(--text-muted);
+            letter-spacing: 0;
+        }
+        .logo-section .subtitle span {
+            color: var(--accent);
+            font-weight: 500;
+        }
+
+        .form-group { margin-bottom: 14px; }
+        .form-group label {
+            display: block;
+            font-size: 11px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            margin-bottom: 4px;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        .form-group .input-wrapper { position: relative; }
+        .form-group .input-wrapper i {
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-muted);
+            font-size: 13px;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .form-group input,
+        .form-group select {
+            width: 100%;
+            padding: 9px 12px 9px 36px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            font-size: 13px;
+            font-family: inherit;
+            background: var(--bg-input);
+            color: var(--text-primary);
+            transition: border-color 0.12s ease, box-shadow 0.12s ease;
+            line-height: 1.4;
+            appearance: none;
+        }
+        .form-group select {
+            background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%238895a8' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M4 6l4 4 4-4'/%3e%3c/svg%3e");
+            background-repeat: no-repeat;
+            background-position: right 12px center;
+            background-size: 14px;
+            padding-right: 32px;
+        }
+        .form-group input::placeholder {
+            color: var(--text-muted);
+            opacity: 0.7;
+        }
+        .form-group input:focus,
+        .form-group select:focus {
+            outline: none;
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px var(--accent-soft);
+        }
+
+        .btn-login {
+            width: 100%;
+            padding: 10px 14px;
+            background: var(--accent);
+            color: white;
+            border: none;
+            border-radius: var(--radius-md);
+            font-size: 13px;
+            font-weight: 600;
+            font-family: inherit;
+            letter-spacing: -0.005em;
+            cursor: pointer;
+            transition: background 0.12s ease, opacity 0.12s ease;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 6px;
+            margin-top: 6px;
+            min-height: 38px;
+        }
+        .btn-login:hover { background: var(--accent-hover); }
+        .btn-login:disabled { opacity: 0.6; cursor: not-allowed; }
+        .btn-login:focus-visible {
+            outline: none;
+            box-shadow: 0 0 0 3px var(--accent-soft);
+        }
+
+        .error-message {
+            color: var(--danger);
+            font-size: 12px;
+            margin-top: 8px;
+            display: none;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 11px;
+            background: var(--danger-soft);
+            border-radius: var(--radius-sm);
+            line-height: 1.35;
+        }
+        .error-message.show { display: flex; }
+
+        .login-footer {
+            text-align: center;
+            margin-top: 20px;
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+        .login-footer a {
+            color: var(--accent);
+            text-decoration: none;
+            font-weight: 500;
+            cursor: pointer;
+        }
+        .login-footer a:hover { text-decoration: underline; }
+
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 10px 18px;
+            border-radius: var(--radius-md);
+            font-size: 13px;
+            font-weight: 500;
+            color: white;
+            background: rgba(20, 32, 52, 0.94);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.2);
+            z-index: 9999;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s ease;
+            max-width: 92%;
+            text-align: center;
+        }
+        .toast.show { opacity: 1; }
+        .toast.success { background: rgba(24, 122, 62, 0.94); }
+        .toast.error   { background: rgba(160, 35, 25, 0.94); }
+        .toast.info    { background: rgba(30, 66, 138, 0.94); }
+
+        /* ---------- Forgot-password modal ---------- */
+        .forgot-modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 27, 45, 0.42);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 99999;
+            padding: 20px;
+        }
+        .forgot-modal-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-xl);
+            padding: 26px 24px;
+            max-width: 400px;
+            width: 100%;
+            box-shadow: var(--shadow-lg);
+            position: relative;
+        }
+        .forgot-close {
+            position: absolute;
+            top: 10px;
+            right: 12px;
+            background: transparent;
+            border: none;
+            font-size: 22px;
+            line-height: 1;
+            cursor: pointer;
+            color: var(--text-muted);
+            width: 30px;
+            height: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: var(--radius-sm);
+            transition: background 0.12s ease, color 0.12s ease;
+        }
+        .forgot-close:hover {
+            color: var(--text-primary);
+            background: rgba(43, 108, 244, 0.08);
+        }
+        .forgot-modal-card h2 {
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--text-primary);
+            letter-spacing: -0.015em;
+            margin-bottom: 4px;
+        }
+        .forgot-muted {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin: 4px 0 14px 0;
+            line-height: 1.5;
+        }
+        .forgot-label {
+            display: block;
+            font-size: 11px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            margin-bottom: 4px;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .forgot-input {
+            width: 100%;
+            padding: 9px 12px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            font-size: 13px;
+            font-family: inherit;
+            background: var(--bg-input);
+            color: var(--text-primary);
+            margin-bottom: 12px;
+            transition: border-color 0.12s ease, box-shadow 0.12s ease;
+            appearance: none;
+        }
+        .forgot-input:focus {
+            outline: none;
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px var(--accent-soft);
+        }
+
+        @media (max-width: 480px) {
+            body { padding: 12px; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+            .login-card { padding: 24px 20px 20px; border-radius: var(--radius-lg); }
+            .forgot-modal-card { padding: 22px 18px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="login-container">
+        <div class="login-card">
+            <div class="logo-section">
+                <img src="/static/assets/images/onn_logo.png" alt="ONN Apparel">
+                <h1>ONN Apparel</h1>
+                <p class="subtitle">ERP · Powered by <span>Offices of Nawnit Nihal</span></p>
+            </div>
+
+            <form id="loginForm">
+                <div class="form-group">
+                    <label for="businessSlug">Business</label>
+                    <div class="input-wrapper">
+                        <i class="fas fa-building"></i>
+                        <select id="businessSlug" required>
+                            <option value="">Loading businesses…</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="email">Email</label>
+                    <div class="input-wrapper">
+                        <i class="fas fa-envelope"></i>
+                        <input type="email" id="email" placeholder="you@example.com" required autocomplete="email">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <div class="input-wrapper">
+                        <i class="fas fa-lock"></i>
+                        <input type="password" id="password" placeholder="Enter your password" required autocomplete="current-password">
+                    </div>
+                </div>
+
+                <div id="errorMessage" class="error-message">
+                    <i class="fas fa-exclamation-circle"></i>
+                    <span id="errorText">Invalid credentials</span>
+                </div>
+
+                <button type="submit" class="btn-login" id="loginBtn">
+                    <i class="fas fa-arrow-right-to-bracket"></i>
+                    Sign in
+                </button>
+            </form>
+
+            <div class="login-footer">
+                <a href="#" onclick="showToast('Contact nawnitnihal@gmail.com for access', 'info'); return false;">Contact admin</a>
+                &nbsp;·&nbsp;
+                <a href="#" onclick="openForgotModal(); return false;">Forgot password?</a>
+            </div>
+        </div>
+    </div>
+
+    <div id="forgotModal" class="forgot-modal" style="display:none;">
+      <div class="forgot-modal-card">
+        <button class="forgot-close" onclick="closeForgotModal()" type="button" aria-label="Close">&times;</button>
+
+        <!-- Step 1: email -->
+        <div id="forgotStep1">
+          <h2>Reset your password</h2>
+          <p class="forgot-muted">Enter the email you use to sign in. We'll send you a 6-digit code.</p>
+          <label class="forgot-label" for="forgotBusinessSlug">Business</label>
+          <select id="forgotBusinessSlug" class="forgot-input">
+            <option value="">Loading businesses…</option>
+          </select>
+          <label class="forgot-label" for="forgotEmail">Email</label>
+          <input id="forgotEmail" type="email" placeholder="you@example.com" class="forgot-input" autocomplete="email">
+          <button type="button" class="btn-login" id="forgotSendBtn" onclick="forgotSendOtp()">
+            <i class="fas fa-paper-plane"></i> Send code
+          </button>
+        </div>
+
+        <!-- Step 2: OTP -->
+        <div id="forgotStep2" style="display:none;">
+          <h2>Enter the code</h2>
+          <p class="forgot-muted">Check <strong id="forgotEmailDisplay"></strong> for a 6-digit code. It expires in 10 minutes.</p>
+          <label class="forgot-label" for="forgotOtp">6-digit code</label>
+          <input id="forgotOtp" type="text" inputmode="numeric" maxlength="6" placeholder="123456" class="forgot-input" style="letter-spacing:6px;text-align:center;font-size:17px;">
+          <button type="button" class="btn-login" id="forgotVerifyBtn" onclick="forgotVerifyOtp()">
+            <i class="fas fa-check"></i> Verify
+          </button>
+          <p class="forgot-muted" style="margin-top:10px;text-align:center;">
+            <a href="#" id="forgotResendLink" onclick="forgotResendOtp(); return false;" style="pointer-events:none;opacity:0.5;">Resend code</a>
+            <span id="forgotResendCountdown"></span>
+            &nbsp;·&nbsp;
+            <a href="#" onclick="forgotBackToStep1(); return false;">Different email</a>
+          </p>
+        </div>
+
+        <!-- Step 3: new password -->
+        <div id="forgotStep3" style="display:none;">
+          <h2>Set a new password</h2>
+          <p class="forgot-muted">Choose a password with at least 8 characters.</p>
+          <label class="forgot-label" for="forgotNewPw">New password</label>
+          <input id="forgotNewPw" type="password" class="forgot-input" autocomplete="new-password">
+          <label class="forgot-label" for="forgotNewPw2">Confirm password</label>
+          <input id="forgotNewPw2" type="password" class="forgot-input" autocomplete="new-password">
+          <button type="button" class="btn-login" id="forgotResetBtn" onclick="forgotResetPassword()">
+            <i class="fas fa-lock"></i> Reset password
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <script>
+        const API_BASE = '';
+
+        async function loadBusinesses() {
+            const sel = document.getElementById('businessSlug');
+            const forgotSel = document.getElementById('forgotBusinessSlug');
+            try {
+                const r = await fetch(API_BASE + '/api/businesses/public');
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                const list = await r.json();
+                sel.innerHTML = '';
+                const plat = document.createElement('option');
+                plat.value = 'platform';
+                plat.textContent = '\u2014 Platform admin \u2014';
+                sel.appendChild(plat);
+                if (forgotSel) {
+                    forgotSel.innerHTML = '';
+                    const plat2 = document.createElement('option');
+                    plat2.value = 'platform';
+                    plat2.textContent = '\u2014 Platform admin \u2014';
+                    forgotSel.appendChild(plat2);
+                }
+                list.forEach(b => {
+                    const opt = document.createElement('option');
+                    opt.value = b.slug;
+                    opt.textContent = b.name;
+                    sel.appendChild(opt);
+                    if (forgotSel) {
+                        const o2 = document.createElement('option');
+                        o2.value = b.slug;
+                        o2.textContent = b.name;
+                        forgotSel.appendChild(o2);
+                    }
+                });
+            } catch (e) {
+                sel.innerHTML = '<option value="">Could not load businesses</option>';
+                if (forgotSel) forgotSel.innerHTML = '<option value="">Could not load businesses</option>';
+                console.error('loadBusinesses failed:', e);
+            }
+        }
+
+        loadBusinesses();
+
+        function showToast(msg, type = '') {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.className = 'toast show ' + type;
+            clearTimeout(t._timeout);
+            t._timeout = setTimeout(() => t.className = 'toast', 4000);
+        }
+
+        document.getElementById('loginForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+
+            const email = document.getElementById('email').value.trim();
+            const password = document.getElementById('password').value.trim();
+            const businessSlug = document.getElementById('businessSlug').value || '';
+            const errorMessage = document.getElementById('errorMessage');
+            const errorText = document.getElementById('errorText');
+            const loginBtn = document.getElementById('loginBtn');
+
+            if (!email || !password) {
+                errorText.textContent = 'Please fill in all fields';
+                errorMessage.classList.add('show');
+                return;
+            }
+            if (!businessSlug) {
+                errorText.textContent = 'Please select a business';
+                errorMessage.classList.add('show');
+                return;
+            }
+
+            errorMessage.classList.remove('show');
+            loginBtn.disabled = true;
+            loginBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Signing in…';
+
+            try {
+                const response = await fetch(API_BASE + '/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password, business_slug: businessSlug === 'platform' ? null : businessSlug })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    localStorage.setItem('access_token', data.access_token);
+                    localStorage.setItem('user', JSON.stringify(data.user));
+                    // Persist the business slug so re-auth checks (Edit dialogs)
+                    // can send it to /api/auth/login for tenant users.
+                    try {
+                        localStorage.setItem('activeBusinessSlug', businessSlug === 'platform' ? '' : businessSlug);
+                    } catch (e) {}
+                    showToast('Login successful', 'success');
+                    setTimeout(() => {
+                        window.location.href = '/static/index.html?token=' + (data.access_token || token);
+                    }, 400);
+                } else {
+                    errorText.textContent = data.detail || 'Invalid credentials';
+                    errorMessage.classList.add('show');
+                    loginBtn.disabled = false;
+                    loginBtn.innerHTML = '<i class="fas fa-arrow-right-to-bracket"></i> Sign in';
+                }
+            } catch (error) {
+                errorText.textContent = 'Network error. Please try again.';
+                errorMessage.classList.add('show');
+                loginBtn.disabled = false;
+                loginBtn.innerHTML = '<i class="fas fa-arrow-right-to-bracket"></i> Sign in';
+            }
+        });
+
+        // Check if already logged in
+        const token = localStorage.getItem('access_token');
+        if (token) {
+            fetch(API_BASE + '/api/auth/me', {
+                headers: { 'Authorization': 'Bearer ' + token }
+            }).then(response => {
+                if (response.ok) {
+                    window.location.href = '/static/index.html?token=' + token;
+                }
+            }).catch(() => {});
+        }
+
+        // ============ FORGOT PASSWORD FLOW ============
+        let _resetToken = null;
+
+        function openForgotModal() {
+            _resetToken = null;
+            document.getElementById('forgotStep1').style.display = '';
+            document.getElementById('forgotStep2').style.display = 'none';
+            document.getElementById('forgotStep3').style.display = 'none';
+            document.getElementById('forgotEmail').value = '';
+            document.getElementById('forgotOtp').value = '';
+            document.getElementById('forgotNewPw').value = '';
+            document.getElementById('forgotNewPw2').value = '';
+            try {
+                const loginSel = document.getElementById('businessSlug');
+                const forgotSel = document.getElementById('forgotBusinessSlug');
+                if (loginSel && forgotSel && loginSel.value) {
+                    forgotSel.value = loginSel.value;
+                }
+            } catch (e) { /* ignore */ }
+            document.getElementById('forgotModal').style.display = 'flex';
+        }
+
+        function closeForgotModal() {
+            document.getElementById('forgotModal').style.display = 'none';
+        }
+
+        function _setBtnLoading(btn, text) {
+            if (!btn) return;
+            btn.disabled = true;
+            btn._orig = btn.innerHTML;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> ' + text;
+        }
+        function _restoreBtn(btn) {
+            if (!btn) return;
+            btn.disabled = false;
+            if (btn._orig) btn.innerHTML = btn._orig;
+        }
+
+        async function forgotSendOtp() {
+            const email = (document.getElementById('forgotEmail').value || '').trim().toLowerCase();
+            const businessSlug = document.getElementById('forgotBusinessSlug').value || '';
+            if (!email || email.indexOf('@') < 0) {
+                showToast('Please enter a valid email', 'error');
+                return;
+            }
+            if (!businessSlug) {
+                showToast('Please select a business', 'error');
+                return;
+            }
+            const btn = document.getElementById('forgotSendBtn');
+            _setBtnLoading(btn, 'Sending…');
+            try {
+                const r = await fetch('/api/auth/forgot-password', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, business_slug: businessSlug === 'platform' ? null : businessSlug })
+                });
+                if (!r.ok) {
+                    const t = await r.text();
+                    throw new Error(t || ('HTTP ' + r.status));
+                }
+                document.getElementById('forgotEmailDisplay').textContent = email;
+                document.getElementById('forgotStep1').style.display = 'none';
+                document.getElementById('forgotStep2').style.display = '';
+                document.getElementById('forgotOtp').focus();
+                showToast('If that email is registered, a code has been sent.', 'success');
+                startResendCountdown(30);
+            } catch (e) {
+                showToast('Could not send code: ' + e.message, 'error');
+            } finally {
+                _restoreBtn(btn);
+            }
+        }
+
+        async function forgotVerifyOtp() {
+            const email = (document.getElementById('forgotEmailDisplay').textContent || '').trim().toLowerCase();
+            const otp = (document.getElementById('forgotOtp').value || '').trim();
+            const businessSlug = document.getElementById('forgotBusinessSlug').value || '';
+            if (otp.length !== 6 || !/^[0-9]{6}$/.test(otp)) {
+                showToast('Enter the 6-digit code', 'error');
+                return;
+            }
+            const btn = document.getElementById('forgotVerifyBtn');
+            _setBtnLoading(btn, 'Verifying…');
+            try {
+                const r = await fetch('/api/auth/verify-otp', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, otp, business_slug: businessSlug === 'platform' ? null : businessSlug })
+                });
+                const data = await r.json();
+                if (!r.ok) throw new Error(data.detail || ('HTTP ' + r.status));
+                _resetToken = data.reset_token;
+                document.getElementById('forgotStep2').style.display = 'none';
+                document.getElementById('forgotStep3').style.display = '';
+                document.getElementById('forgotNewPw').focus();
+            } catch (e) {
+                showToast(e.message, 'error');
+            } finally {
+                _restoreBtn(btn);
+            }
+        }
+
+        let _resendTimer = null;
+        let _resendSeconds = 0;
+
+        function startResendCountdown(seconds) {
+            clearInterval(_resendTimer);
+            _resendSeconds = seconds;
+            const link = document.getElementById('forgotResendLink');
+            const label = document.getElementById('forgotResendCountdown');
+            link.style.pointerEvents = 'none';
+            link.style.opacity = '0.5';
+            const tick = () => {
+                if (_resendSeconds <= 0) {
+                    clearInterval(_resendTimer);
+                    link.style.pointerEvents = '';
+                    link.style.opacity = '1';
+                    label.textContent = '';
+                    return;
+                }
+                label.textContent = ' (' + _resendSeconds + 's)';
+                _resendSeconds -= 1;
+            };
+            tick();
+            _resendTimer = setInterval(tick, 1000);
+        }
+
+        async function forgotResendOtp() {
+            const email = (document.getElementById('forgotEmailDisplay').textContent || '').trim().toLowerCase();
+            const businessSlug = document.getElementById('forgotBusinessSlug').value || '';
+            if (!email) return;
+            try {
+                const r = await fetch('/api/auth/forgot-password', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, business_slug: businessSlug === 'platform' ? null : businessSlug })
+                });
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                showToast('A new code has been sent.', 'success');
+                startResendCountdown(30);
+            } catch (e) {
+                showToast('Could not resend: ' + e.message, 'error');
+            }
+        }
+
+        function forgotBackToStep1() {
+            document.getElementById('forgotStep1').style.display = '';
+            document.getElementById('forgotStep2').style.display = 'none';
+            document.getElementById('forgotStep3').style.display = 'none';
+            document.getElementById('forgotOtp').value = '';
+        }
+
+        async function forgotResetPassword() {
+            const pw1 = document.getElementById('forgotNewPw').value || '';
+            const pw2 = document.getElementById('forgotNewPw2').value || '';
+            if (pw1.length < 8) {
+                showToast('Password must be at least 8 characters', 'error');
+                return;
+            }
+            if (pw1 !== pw2) {
+                showToast('Passwords do not match', 'error');
+                return;
+            }
+            if (!_resetToken) {
+                showToast('Session expired. Start over.', 'error');
+                openForgotModal();
+                return;
+            }
+            const btn = document.getElementById('forgotResetBtn');
+            _setBtnLoading(btn, 'Resetting…');
+            try {
+                const r = await fetch('/api/auth/reset-password', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ reset_token: _resetToken, new_password: pw1 })
+                });
+                const data = await r.json();
+                if (!r.ok) throw new Error(data.detail || ('HTTP ' + r.status));
+                showToast('Password updated. Please sign in.', 'success');
+                closeForgotModal();
+            } catch (e) {
+                showToast(e.message, 'error');
+            } finally {
+                _restoreBtn(btn);
+            }
+        }
+    </script>
+    <script>
+    // ============ SESSION MANAGEMENT ============
+    const SESSION_TIMEOUT = 30 * 60 * 1000;
+    const MINIMIZE_TIMEOUT = 10 * 60 * 1000;
+    let inactivityTimer;
+    let minimizeTimer;
+
+    function resetInactivityTimer() {
+        clearTimeout(inactivityTimer);
+        inactivityTimer = setTimeout(() => {
+            alert("Your session has expired due to inactivity. Please login again.");
+            logoutUser();
+        }, SESSION_TIMEOUT);
+    }
+
+    function handleVisibilityChange() {
+        if (document.hidden) {
+            clearTimeout(minimizeTimer);
+            minimizeTimer = setTimeout(() => {
+                alert("Session expired. Please login again.");
+                logoutUser();
+            }, MINIMIZE_TIMEOUT);
+        } else {
+            clearTimeout(minimizeTimer);
+            resetInactivityTimer();
+        }
+    }
+
+    function logoutUser() {
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("user");
+        window.location.href = "/login";
+    }
+
+    function initSessionManagement() {
+        const events = ["click", "keypress", "mousemove", "scroll", "touchstart", "keydown"];
+        events.forEach(event => document.addEventListener(event, resetInactivityTimer));
+        document.addEventListener("visibilitychange", handleVisibilityChange);
+        resetInactivityTimer();
+    }
+    initSessionManagement();
+    </script>
+</body>
+</html>

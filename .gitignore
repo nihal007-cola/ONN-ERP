@@ -38,3 +38,13 @@ build/
 .vscode/
 .idea/
 *.swp
+
+# Dump artifacts
+dump_chunks_*/
+
+# Scratch notes
+*Master Context.txt
+
+# Frontend backups
+app/frontend/**/*.bak-*
+app/frontend/**/*.pre-*

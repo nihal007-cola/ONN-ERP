@@ -1,41 +1,90 @@
+from sqlalchemy import text, Column, Integer, String, Float, DateTime, JSON, Text, Boolean, ForeignKey, Index, Numeric, func, UniqueConstraint
+from sqlalchemy.orm import relationship
+from sqlalchemy.sql import func
+from ..db.database import Base
 import uuid
-from datetime import datetime, timezone
+class Business(Base):
+    __tablename__ = "businesses"
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String
-from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+    id = Column(String(50), primary_key=True)             # e.g. "BIZ-ONN-001"
+    slug = Column(String(50), nullable=False, unique=True, index=True)  # e.g. "onn"
+    name = Column(String(200), nullable=False)
+    legal_name = Column(String(200), nullable=True)
+    gst_no = Column(String(50), nullable=True)
+    pan_no = Column(String(50), nullable=True)
+    address = Column(Text, nullable=True)
+    state = Column(String(50), nullable=True)
+    logo_path = Column(String(255), nullable=True)
+    status = Column(String(20), default="ACTIVE")          # ACTIVE, SUSPENDED, DELETED
+    extra_data = Column(JSON, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, onupdate=func.now())
 
-from app.db.session import Base
+    __table_args__ = (
+        Index('idx_biz_slug', 'slug'),
+        Index('idx_biz_status', 'status'),
+    )
 
+# ==============================================================
+# MODULE 1: MASTER DATA - Parties (Buyers & Suppliers)
+# ==============================================================
+class Settings(Base):
+    __tablename__ = "settings"
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), nullable=False, index=True)
+    config_key = Column(String(100), nullable=False, index=True)
+    config_value = Column(Text, nullable=True)
+    description = Column(Text, nullable=True)
+    updated_at = Column(DateTime, onupdate=func.now())
+    updated_by = Column(String(100), nullable=True)
+    
+    __table_args__ = (
+        Index('idx_settings_key', 'config_key'),
+    )
 
-def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
-
-
-class Tenant(Base):
-    __tablename__ = "tenants"
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    name: Mapped[str] = mapped_column(String(120), nullable=False)
-    slug: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
-    erpnext_site_name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
-
-    users: Mapped[list["User"]] = relationship("User", back_populates="tenant")
-
-
+# ==============================================================
+# MODULE 13: USER (Authentication)
+# ==============================================================
 class User(Base):
     __tablename__ = "users"
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), nullable=True, index=True)  # NULL = platform admin
+    email = Column(String(255), nullable=False, index=True)
+    password_hash = Column(String(255), nullable=False)
+    full_name = Column(String(255), nullable=True)
+    role = Column(String(50), default="viewer")
+    is_active = Column(Boolean, default=True)
+    reset_token = Column(String(255), nullable=True)
+    reset_token_expiry = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, onupdate=func.now())
+    last_login = Column(DateTime, nullable=True)
+    
+    __table_args__ = (
+        UniqueConstraint('business_id', 'email', name='uq_user_business_email'),
+        Index('idx_user_email', 'email'),
+        Index('idx_user_role', 'role'),
+    )
 
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    tenant_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=True)
-    email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
-    full_name: Mapped[str] = mapped_column(String(120), nullable=False)
-    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
-    role: Mapped[str] = mapped_column(String(32), default="operator", nullable=False)  # superadmin, tenant_admin, operator, viewer
-    status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)  # pending, approved, rejected, suspended
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
-    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+# ==============================================================
+# MODULE 14: COSTING APPROVALS
+# ==============================================================
+class PasswordResetOTP(Base):
+    __tablename__ = "password_reset_otps"
 
-    tenant: Mapped["Tenant | None"] = relationship("Tenant", back_populates="users")
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Integer, nullable=True, index=True)
+    email = Column(String(255), nullable=False, index=True)
+    otp_hash = Column(String(255), nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    attempts = Column(Integer, default=0)
+    used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+    __table_args__ = (
+        Index('idx_otp_email', 'email'),
+        Index('idx_otp_user', 'user_id'),
+        Index('idx_otp_expires', 'expires_at'),
+    )

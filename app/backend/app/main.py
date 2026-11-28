@@ -1,59 +1,57 @@
-from contextlib import asynccontextmanager
-
+from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
-from app.api.v1.auth import router as auth_router
-from app.api.v1.production import router as production_router
-from app.api.v1.tenants import router as tenants_router
-from app.core.config import settings
-from app.db.session import Base, engine
-from app.erpnext.client import erpnext_client
-import app.models.core  # noqa: F401
-import app.models.production  # noqa: F401
-
-
-@asynccontextmanager
-async def lifespan(_: FastAPI):
-    Base.metadata.create_all(bind=engine)
-    yield
-
-
-app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origin_list or ["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+from .core.config import settings
+from .db.database import Base, engine, init_db
+from .security.auth import router as auth_router
+from .api.v1 import (
+    businesses, users, master_data, master_inventory, buyer_order, bom,
+    costing_approval, rm_order, rm_inspection, grn, issue_rm,
+    internal_fg_order, fg_inspection, fg_inventory, reports, utils, google_sheets,
 )
 
-app.include_router(auth_router)
-app.include_router(tenants_router)
-app.include_router(production_router)
+app = FastAPI(title=settings.app_name, version="1.0.0")
+app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list,
+                   allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
+for r in (auth_router, businesses.router, users.router, master_data.router,
+          master_inventory.router, buyer_order.router, bom.router,
+          costing_approval.router, rm_order.router, rm_inspection.router,
+          grn.router, issue_rm.router, internal_fg_order.router,
+          fg_inspection.router, fg_inventory.router, reports.router,
+          utils.router, google_sheets.router):
+    app.include_router(r)
+
+@app.on_event("startup")
+def _startup():
+    init_db()
 
 @app.get("/health")
 def health():
     return {"status": "ok", "app": settings.app_name}
 
-
 @app.get("/health/db")
 def health_db():
     try:
-        with engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
+        with engine.connect() as c: c.execute(text("SELECT 1"))
         return {"status": "ok", "db": "postgres"}
     except Exception as e:
-        raise HTTPException(status_code=503, detail=f"DB error: {e}")
+        raise HTTPException(503, f"DB error: {e}")
 
-
-@app.get("/health/erpnext")
-async def health_erpnext():
-    try:
-        res = await erpnext_client.ping()
-        return {"status": "ok", "erpnext_user": res.get("message")}
-    except Exception as e:
-        raise HTTPException(status_code=503, detail=f"ERPNext error: {e}")
+_FE = Path("/app/frontend")
+if _FE.exists():
+    for d in ("css", "js", "assets"):
+        p = _FE / d
+        if p.exists(): app.mount(f"/{d}", StaticFiles(directory=p), name=d)
+    app.mount("/static", StaticFiles(directory=_FE), name="static")
+    @app.get("/")
+    def _idx(): return FileResponse(_FE / "index.html")
+    @app.get("/login")
+    @app.get("/login.html")
+    def _lgn(): return FileResponse(_FE / "login.html")
+    @app.get("/favicon.ico")
+    def _fav(): return FileResponse(_FE / "assets/images/favicon.ico")

@@ -82,6 +82,7 @@ services:
     volumes:
       - ./app/backend:/app
       - ./app/tally:/app/tally
+      - ./app/frontend:/app/frontend:ro
     ports:
       - "127.0.0.1:8020:8000"
     healthcheck:
@@ -95,31 +96,31 @@ services:
         limits:
           memory: 384M
 
-  app-frontend:
-    build:
-      context: ./app/frontend
-      dockerfile: Dockerfile
-    container_name: onnerp-app-frontend
-    restart: unless-stopped
-    env_file:
-      - .env
-    depends_on:
-      - app-backend
-    networks:
-      - onnerp_net
-    ports:
-      - "127.0.0.1:5174:5173"
-    volumes:
-      - ./app/frontend:/app
-      - /app/node_modules
-    deploy:
-      resources:
-        limits:
-          memory: 384M
-
-  # ============================================================
-  # 2. HEADLESS ERPNEXT ENGINE (Unmodified Accounting & Stock)
-  # ============================================================
+  # app-frontend:  # disabled — FastAPI serves static frontend
+  #     build:
+  #       context: ./app/frontend
+  #       dockerfile: Dockerfile
+  #     container_name: onnerp-app-frontend
+  #     restart: unless-stopped
+  #     env_file:
+  #       - .env
+  #     depends_on:
+  #       - app-backend
+  #     networks:
+  #       - onnerp_net
+  #     ports:
+  #       - "127.0.0.1:5174:5173"
+  #     volumes:
+  #       - ./app/frontend:/app
+  #       - /app/node_modules
+  #     deploy:
+  #       resources:
+  #         limits:
+  #           memory: 384M
+  # 
+  #   # ============================================================
+  #   # 2. HEADLESS ERPNEXT ENGINE (Unmodified Accounting & Stock)
+  #   # ============================================================
   erpnext-db:
     image: mariadb:10.6
     container_name: onnerp-erpnext-db
@@ -257,7 +258,7 @@ services:
     volumes:
       - ./config:/etc/cloudflared:ro
     depends_on:
-      - app-frontend
+      # - app-frontend  # disabled
       - app-backend
     networks:
       - onnerp_net

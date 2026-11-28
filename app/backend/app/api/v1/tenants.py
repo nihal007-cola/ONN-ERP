@@ -1,8 +1,9 @@
 from uuid import UUID
 
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
@@ -23,7 +24,9 @@ class TenantOut(BaseModel):
     name: str
     slug: str
     erpnext_site_name: str
+    status: str
     is_active: bool
+    max_users: int
 
     model_config = {"from_attributes": True}
 
@@ -43,6 +46,9 @@ def create_tenant(
         name=payload.name.strip(),
         slug=payload.slug.strip(),
         erpnext_site_name=payload.erpnext_site_name.strip(),
+        status="pending",
+        is_active=False,
+        max_users=15,
     )
     db.add(tenant)
     db.commit()
@@ -62,4 +68,25 @@ def get_my_tenant(user: User = Depends(get_current_user), db: Session = Depends(
     tenant = db.get(Tenant, user.tenant_id)
     if not tenant:
         raise HTTPException(status_code=404, detail="Tenant not found")
+    return tenant
+
+@router.get("/public", response_model=list[TenantOut])
+def list_public_tenants(db: Session = Depends(get_db)):
+    return list(db.scalars(select(Tenant).where(Tenant.is_active == True)).all())
+
+
+@router.post("/{tenant_id}/approve", response_model=TenantOut)
+def approve_tenant(
+    tenant_id: UUID,
+    _: User = Depends(require_superadmin),
+    db: Session = Depends(get_db),
+):
+    tenant = db.get(Tenant, tenant_id)
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Tenant not found")
+    tenant.status = "approved"
+    tenant.is_active = True
+    tenant.approved_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(tenant)
     return tenant
