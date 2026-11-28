@@ -1,0 +1,8 @@
+tunnel: 9f597158-6ff0-4235-b350-6b3633810f44
+credentials-file: /etc/cloudflared/9f597158-6ff0-4235-b350-6b3633810f44.json
+no-autoupdate: true
+
+ingress:
+  - hostname: onnerp.officesofnawnitnihal.com
+    service: http://app-backend:8000
+  - service: http_status:404

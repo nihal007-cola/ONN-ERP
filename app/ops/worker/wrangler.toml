@@ -1,0 +1,8 @@
+name = "onnerp-gateway"
+main = "src/index.js"
+compatibility_date = "2026-11-28"
+# ORIGIN_URL is injected via `wrangler secret put` or plain var; default below
+[vars]
+ORIGIN_URL = "https://app.onnerp.example.com"
+FALLBACK_TITLE = "ONNerp is not up right now"
+FALLBACK_BODY = "OfficesONN server is not up. Please contact OfficesONN or retry in a few minutes."
