@@ -7,6 +7,11 @@ _ROOT_ENV = Path(__file__).resolve().parent.parent.parent.parent / ".env"
 load_dotenv(_ROOT_ENV)
 
 class Settings(BaseSettings):
+
+    erpnext_internal_url: str = ''
+    erpnext_site_name: str = ''
+    erpnext_api_key: str = ''
+    erpnext_api_secret: str = ''
     model_config = SettingsConfigDict(env_file=str(_ROOT_ENV), env_file_encoding="utf-8", extra="ignore")
     database_url: str
     jwt_secret: str = ""

@@ -739,6 +739,36 @@ def save_grn(
             response['new_version'] = move_result["new_version"]
             response['message'] = f'GRN saved successfully. Status: {new_status}. Moved to Internal FG Order.'
         
+        # --- ERPNEXT INTEGRATION ---
+        try:
+            import asyncio
+            from app.erpnext.client import erpnext_client
+            
+            # Map FastAPI items to ERPNext Purchase Receipt items
+            erp_items = []
+            for item in items:
+                erp_items.append({
+                    "item_code": item.get('itemNo', item.get('item_no')),
+                    "qty": item.get('qty'),
+                    "rate": item.get('rate', 1.0),
+                    "warehouse": "Stores - ONN" # TODO: map dynamically
+                })
+                
+            pr_data = {
+                "doctype": "Purchase Receipt",
+                "supplier": supplier or "Unknown Supplier", # TODO: map dynamically
+                "posting_date": received_date,
+                "items": erp_items
+            }
+            
+            # Run async client in sync context
+            asyncio.run(erpnext_client.create_doc("Purchase Receipt", pr_data))
+            logging.info(f"ERPNext Purchase Receipt created for PO {po_token}")
+        except Exception as erp_err:
+            logging.error(f"ERPNext Integration failed: {erp_err}")
+            # Note: We don't fail the API response if ERPNext fails, just log it.
+        # ---------------------------
+
         return response
     except Exception as e:
         logging.error(f"GRN save error: {str(e)}")
