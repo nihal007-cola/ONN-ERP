@@ -231,7 +231,7 @@ services:
   # ============================================================
   dashboard:
     build:
-      context: ./dashboard
+      context: ./app/ops/dashboard
       dockerfile: Dockerfile
     container_name: onnerp-dashboard
     restart: unless-stopped
@@ -242,9 +242,9 @@ services:
     ports:
       - "127.0.0.1:9002:9000"
     volumes:
-      - ./dashboard:/app
+      - ./app/ops/dashboard:/app
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - ./backups:/backups
+      - ./app/ops/backups:/backups
     deploy:
       resources:
         limits:
@@ -256,7 +256,7 @@ services:
     restart: unless-stopped
     command: ["tunnel", "--no-autoupdate", "--config", "/etc/cloudflared/cloudflared.yml", "run"]
     volumes:
-      - ./config:/etc/cloudflared:ro
+      - ./app/ops/config:/etc/cloudflared:ro
     depends_on:
       # - app-frontend  # disabled
       - app-backend

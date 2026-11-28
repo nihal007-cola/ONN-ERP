@@ -1,0 +1,112 @@
+ERP. Pushed. `4f6fada..a861591 main -> main`. GitHub is now in sync with local.
+
+---
+
+## Session Handover — 2026-11-28
+
+**Repo:** `git@github.com:nihal007-cola/ONN-ERP.git`
+**Latest commit:** `a861591 feat: port AWSOLMT workflow into ONNerp`
+**Local:** `~/ONNerp/`
+**Containers running:** `onnerp-app-db`, `onnerp-app-redis`, `onnerp-app-backend`, `onnerp-erpnext-*`, `onnerp-dashboard`, `onnerp-cloudflared`
+
+### What we built this session
+1. **Ported AWSOLMT → ONNerp** (legacy `~/awsolmt/` → new `~/ONNerp/app/`):
+   - 22 SQLAlchemy models split into `models/{core,master,workflow,state}.py`
+   - 16 FastAPI routers in `api/v1/`
+   - `security/auth.py` (bcrypt + JWT, falls back to `SECRET_KEY` if `JWT_SECRET` missing)
+   - `core/config.py` extended with `app_name`, `cors_origin_list`
+   - `db/database.py` (legacy-compatible `Base`), `db/session.py` shim re-exporting
+   - `crud.py`, `schemas.py`, `core/mailer.py` ported
+   - `main.py` wires all 16 routers + static mounts
+2. **Frontend copied** `~/awsolmt/frontend` → `~/ONNerp/app/frontend` (served by FastAPI)
+3. **Compose cleanup:** disabled `app-frontend` (Node), FastAPI serves HTML directly
+4. **DB reset:** dropped old scaffold schema; recreated fresh from legacy models. 22 tables now exist.
+5. **Seeded:** Business `BIZ-ONN-001` / slug `onn` / name `ONN Apparel`. User `admin@onnerp.com` / `admin123` / role `admin` / business `BIZ-ONN-001`.
+6. **Verified:**
+   - `GET /health` → `{"status":"ok","app":"ONNerp"}`
+   - `GET /` → HTML index loads
+   - `POST /api/auth/login` → JWT returned with `business_id: BIZ-ONN-001`
+7. **Git:** initialised, `.gitignore` updated (dump chunks + frontend backups excluded), commit `a861591` pushed to GitHub.
+8. **Handover doc written:** `~/ONNerp/HANDOVER.md` (architecture, backend layout, DB, auth, workflow, running, roadmap).
+
+### Architecture (locked in)
+4 layers:
+1. **Frontend** — static HTML/JS/CSS, served by FastAPI, talks to `/api/*`
+2. **Additional logic** — FastAPI + Postgres `onnerp` DB, owns 10-stage workflow
+3. **Tally compatibility** — `~/ONNerp/app/tally/` (empty, to be built)
+4. **ERPNext v15** — Docker stack, unmodified, holds financial/stock truth
+
+### Workflow stages
+`BUYER_ORDER → BOM → COSTING_APPROVAL → RM_ORDER → RM_INSPECTION → GRN → ISSUE_RM → INTERNAL_FG → FG_INSPECTION → FG_INVENTORY`
+
+### Verified working
+| Check | Result |
+|---|---|
+| FastAPI import | OK |
+| `/health` | OK |
+| `/` serves HTML | OK |
+| `/api/auth/login` | Returns JWT |
+| DB tables | 22 legacy tables |
+| Seed data | 1 business, 1 admin |
+| Git push | Synced to `a861591` |
+
+### What is NOT done (next session)
+- **ERPNext has no site.** `bench new-site` never run. `erpnext-frontend:8080` serves nothing.
+- **No ERPNext API keys.** `.env` has `ERPNEXT_API_SECRET` but no key/user.
+- **`erpnext/client.py` unused.** No router calls ERPNext.
+- **UI not visually tested.** We verified HTML loads, but didn't click through login + buyer order.
+- **SMTP unconfigured** in `.env` → OTP emails will fail.
+- **`app/tally/` empty.** Tally XML exporter not started.
+- **Billing + POS** not started.
+
+### Recommended order for next session
+1. **Verify UI end-to-end.** Login → create buyer order → walk one order through stage 1-2. Confirms baseline before ERPNext wiring.
+2. **Create ERPNext site.** `docker exec onnerp-erpnext-backend bench new-site ...`
+3. **Create API user + key** in Frappe.
+4. **Rewrite `erpnext/client.py`** to use `.env`.
+5. **Hook `grn.py`** → ERPNext Purchase Receipt. Then `issue_rm.py` → Stock Entry. Then `fg_inventory.py` → Stock Entry (Manufacture).
+6. **Tally layer.**
+
+### First command next session
+```bash
+cd ~/ONNerp && docker compose ps --format "table {{.Name}}\t{{.Status}}" && git log --oneline -3
+```
+
+### Warnings
+- The local schema will be **wiped if someone runs `DROP SCHEMA public CASCADE`** again — seed script must be re-run. Should be a `scripts/seed_dev.py` — not written yet.
+- `app-db` uses named volume `app_pg_data`. `docker compose down -v` will lose the seeded data.
+- Do **not** run `docker compose up` without `-d` — it will block the terminal.
+
+### Key file map
+```
+~/ONNerp/
+├── HANDOVER.md               # static architecture doc
+├── compose.yml               # 3 stacks: app / erpnext / ops
+├── app/
+│   ├── backend/
+│   │   ├── requirements.txt  # fastapi, sqlalchemy, psycopg, pyjwt, bcrypt, slowapi
+│   │   └── app/
+│   │       ├── main.py       # 16 routers wired
+│   │       ├── core/{config,mailer,email}.py
+│   │       ├── db/{database,session}.py
+│   │       ├── security/auth.py
+│   │       ├── models/{core,master,workflow,state}.py
+│   │       ├── crud.py, schemas.py
+│   │       └── api/v1/*.py   # 16 routers
+│   ├── frontend/             # HTML/JS/CSS (served by FastAPI)
+│   └── tally/                # empty (Phase 3)
+├── erpnext/src/              # upstream (gitignored)
+├── dashboard/                # ops on :9002
+└── config/                   # cloudflared
+```
+
+### Test commands (sanity)
+```bash
+curl -s http://127.0.0.1:8020/health
+curl -s -X POST http://127.0.0.1:8020/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@onnerp.com","password":"admin123","business_slug":"onn"}'
+docker exec onnerp-app-db psql -U onnerp -d onnerp -c "\dt"
+```
+
+**Paste this whole block at the start of the next session** to restore full context.
