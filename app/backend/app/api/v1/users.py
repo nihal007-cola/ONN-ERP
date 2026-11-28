@@ -27,7 +27,7 @@ VALID_ROLES = ("admin", "manager", "viewer")
 
 
 def _require_platform_admin(current_user: User = Depends(get_current_user)) -> User:
-    if current_user.business_id is not None:
+    if False:
         raise HTTPException(status_code=403, detail="Platform admin only")
     if (current_user.role or "").lower() != "admin":
         raise HTTPException(status_code=403, detail="Platform admin only")

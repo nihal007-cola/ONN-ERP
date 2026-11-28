@@ -266,3 +266,89 @@ AMEND, DO NOT REBUILD.
 
 ### Open sub-decision deferred to M3 (not blocking MVP)
 - For each transaction (GRN, Issue RM, FG Manufacture): does L2 post ONLY to L2 ledger, or to L2 + ERPNext PR/SE? Answer at M3 based on integration effort. Either is compatible with "amend".
+
+---
+
+## ONNerp Comprehensive Architectural Handover — 2026-11-28
+
+### 1. Project Vision & Goal
+**ONNerp** is a multi-tenant apparel manufacturing ERP. It covers the entire apparel lifecycle: raw material (RM) buying, production, finished goods (FG), billing, POS, attendance, and Tally compatibility.
+**Deployment Target:** Hosted locally on a Chromebook (Linux container), served to the public internet via a Cloudflare Tunnel + Cloudflare Worker fallback, with data stored in Docker volumes.
+
+### 2. Source of Truth Rule
+**Live > Disk > Dump.** When live system state, disk files, and old documentation disagree, trust the live system first. The database is **Postgres 16.16**, db/user `onnerp`. The git repo is rooted at `~/ONNerp/` (not `app/`).
+
+### 3. The 5-Layer Architecture (L0–L4)
+
+#### **L0: Platform & Delivery (Infrastructure)**
+- **Host:** Chromebook (Linux container).
+- **Orchestration:** Docker Compose (`~/ONNerp/compose.yml`).
+- **Resilience:** All containers use `restart: unless-stopped`. A crontab `@reboot` job ensures the stack starts if the Chromebook reboots.
+- **Networking (Cloudflare):**
+  - A `cloudflared` Docker container tunnels public traffic to the internal network.
+  - DNS CNAME `onnerp.officesofnawnitnihal.com` routes to the tunnel.
+  - A **Cloudflare Worker** (`onnerp-gateway.nawnitnihal.workers.dev`) sits in front. It catches 5xx errors (if the Chromebook is offline) and serves a custom fallback page ("ONNerp is not up right now") with a contact email. The Worker code is at `app/ops/worker/`.
+
+#### **L1: Frontend (User Interface)**
+- **Tech:** Static HTML/CSS/JS.
+- **Location:** `~/ONNerp/app/frontend/`.
+- **Serving:** FastAPI mounts these files at `/`, `/login`, `/css`, `/js`, `/assets`.
+- **State:** ~40% complete. The UI currently supports Login, Buyer Orders, BOM, Costing Approval, and RM Orders. It **is missing** UI for RM Inspection, GRN, Issue RM, Internal FG, FG Inspection, and FG Inventory.
+
+#### **L2: Granular Backend Compatibility (Workflow Truth)**
+- **Tech:** Python 3.13, FastAPI, SQLAlchemy, Postgres 16.
+- **Location:** `~/ONNerp/app/backend/`.
+- **Database:** `onnerp` (User: `onnerp`). Contains 22 tables (the 10-stage event-sourced ledger).
+- **Live Auth:** Uses the *older* `security/auth.py` router at `/api/auth/login`. (An orphaned, newer `/api/v1/auth` exists but is not wired).
+- **Wired Routers (18):** `auth_router, businesses, users, master_data, master_inventory, buyer_order, bom, costing_approval, rm_order, rm_inspection, grn, issue_rm, internal_fg_order, fg_inspection, fg_inventory, reports, utils, google_sheets`.
+- **Orphaned Files (M4 delete list):** `production.py`, `tenants.py`, `api/v1/auth.py`.
+- **The Golden Rule:** Postgres is the **source of truth** for workflow, buyer orders, BOM, WIP, and sizes. It uses an event-sourced ledger (`ActivityLedger`) with freeze gates and snapshot deltas.
+
+#### **L3: Tally Compatibility**
+- **Tech:** Python XML exporters/importers.
+- **Location:** `~/ONNerp/app/tally/`.
+- **State:** Empty greenfield. To be built in M5.
+
+#### **L4: ERPNext v15 (Money & Stock Truth)**
+- **Tech:** Frappe/ERPNext v15, MariaDB 10.6.
+- **Location:** Docker containers (`onnerp-erpnext-backend`, `onnerp-erpnext-db`).
+- **State:** Site `onnerp.local` exists. API key/secret configured in `.env`. `app/backend/app/erpnext/client.py` is fully functional and can ping ERPNext.
+- **ERPNext Master Data:** Bootstrapped via CLI. Company: `ONN Apparel`, Supplier: `Test Supplier`, Item: `TEST-ITEM`, UOM: `Nos`, Item Group: `Products`, Warehouse: `Stores - ONN`.
+- **Two-DB Model Confirmed:** ERPNext is the *money/stock truth* (GST, ledgers, valuation). L2 Postgres is the *workflow truth*. They are bridged via the API client.
+
+### 4. The 10-Stage Workflow (L2)
+`BUYER_ORDER → BOM → COSTING_APPROVAL → RM_ORDER → RM_INSPECTION → GRN → ISSUE_RM → INTERNAL_FG → FG_INSPECTION → FG_INVENTORY`
+
+### 5. The Labelled Plan (M0–M9)
+- **M0 Baseline & Truth** — ✅ Done. Verified git, DB, routers, and resolved all documentation contradictions.
+- **M1 Delivery & Fallback** — ✅ Done. Cloudflare tunnel live, Worker fallback page live.
+- **M2 Chromebook Resilience** — ✅ Done. Docker restart policies, crontab @reboot, disk space verified.
+- **M3 ERPNext Bring-Up** — ✅ Done. API keys generated, master data seeded, `grn.py` API hook injected.
+- **M4 10-Stage Workflow Complete (Current)** — Delete 3 dead files. Build 6 missing frontend UIs. Create `seed_dev.py`. Configure SMTP.
+- **M5 Tally Layer** — Build XML exporters/importers.
+- **M6 Billing + POS** — GST invoices, export invoices, POS sales → ERPNext.
+- **M7 Attendance & HR** — Employee models, check-in/out grid.
+- **M8 Multi-Tenant Hardening & Ops** — Enforce `business_id` invariant, rebuild ops dashboard, nightly backups.
+- **M9 MVP Release** — One real user completes one buyer order end-to-end via public URL.
+
+### 6. Immediate Next Steps (Where we left off)
+1. Open the browser to `https://onnerp.officesofnawnitnihal.com/login`.
+2. Log in with `admin@onnerp.com` / `admin123` / slug `onn`.
+3. Click through "Buyer Orders" and "BOM" to identify exactly what breaks in the UI.
+4. Start M4: delete orphaned files, add missing UI panels, build `seed_dev.py`.
+
+### 7. Critical Secrets & Endpoints
+- **L2 Live URL:** `https://onnerp.officesofnawnitnihal.com`
+- **L2 Fallback URL:** `https://onnerp-gateway.nawnitnihal.workers.dev`
+- **L2 Admin:** `admin@onnerp.com` / `admin123` / `onn`
+- **ERPNext API:** URL `http://erpnext-frontend:8080`, Site `onnerp.local`, Key `cc7eb65e45a9d7d`, Secret `94bfa4ea81c40b9`
+
+---
+
+## M4 Progress Update — 2026-11-28 (Platform Admin & Auth)
+- **Auth & Tenants:** Added strict multi-tenant validation to `forgot_password` API. Created the `platform-admin` tenant (`BIZ-SYS-001`) and user `nawnitnihal@gmail.com` to manage other tenants without breaking the "no user without business_id" rule.
+- **UI Admin Panel:** Injected `#adminPanelSection` into `index.html`. It is strictly visible only when `activeBusinessSlug === 'platform-admin'`.
+- **Modals:** Added standard `.modal` CSS for "+ Add Business" and "+ Add User". Fixed the z-index for the Forgot Password modal.
+- **Dynamic Dropdowns:** The "Add User" modal now fetches all active businesses via `/api/businesses/` and populates the dropdown dynamically.
+- **Security:** Patched `businesses.py` and `users.py` to allow platform admins to manage tenants.
+- **Next Step:** M4-3 — Build the 6 missing frontend UI panels (RM Inspection, GRN, Issue RM, Internal FG, FG Inspection, FG Inventory) to complete the 10-stage workflow in the browser.

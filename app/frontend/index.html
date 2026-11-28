@@ -349,7 +349,133 @@
                 <span class="version">v5.0</span>
                 <span class="status"><i class="fas fa-circle" style="color: var(--success);"></i> Live</span>
             </div>
-        </aside>
+        
+        <div id="adminPanelSection" style="display: none; margin-top: auto; padding: 16px; border-top: 1px solid var(--border);">
+            <h4 style="font-size: 12px; color: var(--text-muted); text-transform: uppercase; margin-bottom: 8px;">Admin</h4>
+            <button class="btn" style="width: 100%; margin-bottom: 8px;" onclick="openBusinessModal()">+ Add Business</button>
+            <button class="btn" style="width: 100%;" onclick="openUserModal()">+ Add User</button>
+        </div>
+    
+        <!-- PLATFORM ADMIN SECTION -->
+        <div id="adminPanelSection" style="display: none; margin-top: auto; padding: 16px; border-top: 1px solid var(--border);">
+            <h4 style="font-size: 12px; color: var(--text-muted); text-transform: uppercase; margin-bottom: 8px;">Admin</h4>
+            <button class="btn" style="width: 100%; margin-bottom: 8px;" onclick="openBusinessModal()">+ Add Business</button>
+            <button class="btn" style="width: 100%;" onclick="openUserModal()">+ Add User</button>
+        </div>
+    </aside>
+
+    <div id="businessModal" class="modal" style="display: none;">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3>Add New Business</h3>
+                <button class="modal-close" onclick="closeBusinessModal()">&times;</button>
+            </div>
+            <div class="modal-body" style="display: flex; flex-direction: column; gap: 16px;">
+                <div>
+                    <label style="font-size: 13px; color: var(--text-muted);">Business Name</label>
+                    <input id="bizName" class="input" style="width: 100%;" placeholder="e.g. Sheriff Menswear" oninput="autoGenBizData()">
+                </div>
+                <div style="display: flex; gap: 12px;">
+                    <div style="flex: 1;">
+                        <label style="font-size: 13px; color: var(--text-muted);">Slug</label>
+                        <input id="bizSlug" class="input" style="width: 100%;" readonly>
+                    </div>
+                    <div style="flex: 1;">
+                        <label style="font-size: 13px; color: var(--text-muted);">Business ID</label>
+                        <input id="bizId" class="input" style="width: 100%;" readonly>
+                    </div>
+                </div>
+                <button class="btn-primary" onclick="saveBusiness()" style="padding: 12px;">Create Business</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="userModal" class="modal" style="display: none;">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3>Invite New User</h3>
+                <button class="modal-close" onclick="closeUserModal()">&times;</button>
+            </div>
+            <div class="modal-body" style="display: flex; flex-direction: column; gap: 16px;">
+                <div>
+                    <label style="font-size: 13px; color: var(--text-muted);">Email Address</label>
+                    <input id="userEmail" class="input" type="email" style="width: 100%;" placeholder="you@example.com">
+                </div>
+                <div>
+                    <label style="font-size: 13px; color: var(--text-muted);">Full Name</label>
+                    <input id="userName" class="input" style="width: 100%;" placeholder="John Doe">
+                </div>
+                <div>
+                    <label style="font-size: 13px; color: var(--text-muted);">Temporary Password</label>
+                    <input id="userPass" class="input" type="password" style="width: 100%;" placeholder="Min 8 characters">
+                </div>
+                <div>
+                    <label style="font-size: 13px; color: var(--text-muted);">Assign Business</label>
+                    <select id="userBiz" class="input" style="width: 100%;">
+                        <option value="">Loading businesses...</option>
+                    </select>
+                </div>
+                <button class="btn-primary" onclick="saveUser()" style="padding: 12px;">Send Invite</button>
+            </div>
+        </div>
+    </div>
+
+</aside>
+    <div id="businessModal" class="modal" style="display: none; z-index: 999999; position: fixed; inset: 0; background: rgba(0,0,0,0.6); align-items: center; justify-content: center;">
+        <div class="modal-box" style="width: 100%; max-width: 420px; background: var(--bg-card); border-radius: 12px; border: 1px solid var(--border); overflow: hidden;">
+            <div class="modal-header" style="padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
+                <h3 style="margin: 0; font-size: 18px;">Add New Business</h3>
+                <button class="modal-close" onclick="closeBusinessModal()" style="background: none; border: none; color: white; font-size: 24px; cursor: pointer;">&times;</button>
+            </div>
+            <div class="modal-body" style="padding: 20px; display: flex; flex-direction: column; gap: 16px;">
+                <div>
+                    <label style="display: block; margin-bottom: 8px; font-size: 13px; color: var(--text-muted);">Business Name</label>
+                    <input id="bizName" class="input" placeholder="e.g. ONN Apparel" style="width: 100%; padding: 10px; background: var(--bg-panel); color: white; border: 1px solid var(--border); border-radius: 6px;" oninput="autoGenBizData()">
+                </div>
+                <div style="display: flex; gap: 12px;">
+                    <div style="flex: 1;">
+                        <label style="display: block; margin-bottom: 8px; font-size: 13px; color: var(--text-muted);">Slug</label>
+                        <input id="bizSlug" class="input" readonly style="width: 100%; padding: 10px; background: var(--bg-card); color: var(--text-muted); border: 1px solid var(--border); border-radius: 6px;">
+                    </div>
+                    <div style="flex: 1;">
+                        <label style="display: block; margin-bottom: 8px; font-size: 13px; color: var(--text-muted);">Business ID</label>
+                        <input id="bizId" class="input" readonly style="width: 100%; padding: 10px; background: var(--bg-card); color: var(--text-muted); border: 1px solid var(--border); border-radius: 6px;">
+                    </div>
+                </div>
+                <button class="btn-primary" onclick="saveBusiness()" style="margin-top: 8px; padding: 12px; background: var(--accent); color: white; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">Create Business</button>
+            </div>
+        </div>
+    </div>
+    <div id="userModal" class="modal" style="display: none; z-index: 999999; position: fixed; inset: 0; background: rgba(0,0,0,0.6); align-items: center; justify-content: center;">
+        <div class="modal-box" style="width: 100%; max-width: 420px; background: var(--bg-card); border-radius: 12px; border: 1px solid var(--border); overflow: hidden;">
+            <div class="modal-header" style="padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
+                <h3 style="margin: 0; font-size: 18px;">Invite New User</h3>
+                <button class="modal-close" onclick="closeUserModal()" style="background: none; border: none; color: white; font-size: 24px; cursor: pointer;">&times;</button>
+            </div>
+            <div class="modal-body" style="padding: 20px; display: flex; flex-direction: column; gap: 16px;">
+                <div>
+                    <label style="display: block; margin-bottom: 8px; font-size: 13px; color: var(--text-muted);">Email Address</label>
+                    <input id="userEmail" class="input" placeholder="you@example.com" style="width: 100%; padding: 10px; background: var(--bg-panel); color: white; border: 1px solid var(--border); border-radius: 6px;">
+                </div>
+                <div>
+                    <label style="display: block; margin-bottom: 8px; font-size: 13px; color: var(--text-muted);">Full Name</label>
+                    <input id="userName" class="input" placeholder="John Doe" style="width: 100%; padding: 10px; background: var(--bg-panel); color: white; border: 1px solid var(--border); border-radius: 6px;">
+                </div>
+                <div>
+                    <label style="display: block; margin-bottom: 8px; font-size: 13px; color: var(--text-muted);">Temporary Password</label>
+                    <input id="userPass" class="input" type="password" placeholder="Min 8 characters" style="width: 100%; padding: 10px; background: var(--bg-panel); color: white; border: 1px solid var(--border); border-radius: 6px;">
+                </div>
+                <div>
+                    <label style="display: block; margin-bottom: 8px; font-size: 13px; color: var(--text-muted);">Assign Business</label>
+                    <select id="userBiz" class="input" style="width: 100%; padding: 10px; background: var(--bg-panel); color: white; border: 1px solid var(--border); border-radius: 6px;">
+                        <option value="BIZ-ONN-001">ONN Apparel</option>
+                    </select>
+                </div>
+                <button class="btn-primary" onclick="saveUser()" style="margin-top: 8px; padding: 12px; background: var(--accent); color: white; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">Send Invite</button>
+            </div>
+        </div>
+    </div>
+
 
         <!-- ==============================================================
         MAIN CONTENT
@@ -1922,6 +2048,85 @@
             localStorage.removeItem("user");
             window.location.href = "/login";
         }
+    </script>
+
+    <script>
+    // --- PLATFORM ADMIN LOGIC ---
+    function openBusinessModal() { document.getElementById('businessModal').style.display = 'flex'; }
+    function closeBusinessModal() { document.getElementById('businessModal').style.display = 'none'; }
+    function openUserModal() { document.getElementById('userModal').style.display = 'flex'; }
+    function closeUserModal() { document.getElementById('userModal').style.display = 'none'; }
+
+    // Role-based visibility for Admin Panel
+    document.addEventListener('DOMContentLoaded', () => {
+        const userStr = localStorage.getItem('user');
+        if (userStr) {
+            try {
+                const user = JSON.parse(userStr);
+                if (user && user.role === 'admin') {
+                    const panel = document.getElementById('adminPanelSection');
+                    if (panel) panel.style.display = 'block';
+                }
+            } catch(e) { console.error('Error parsing user', e); }
+        }
+    });
+
+    function autoGenBizData() {
+        const name = document.getElementById('bizName').value;
+        if (!name) {
+            document.getElementById('bizSlug').value = '';
+            document.getElementById('bizId').value = '';
+            return;
+        }
+        const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+        document.getElementById('bizSlug').value = slug;
+        const prefix = slug.split('-').map(w => w[0]).join('').toUpperCase().substring(0, 3) || 'BIZ';
+        const randomSuffix = Math.floor(100 + Math.random() * 900);
+        document.getElementById('bizId').value = 'BIZ-' + prefix + '-' + randomSuffix;
+    }
+
+    async function saveBusiness() {
+        const name = document.getElementById('bizName').value.trim();
+        if(!name) return alert("Please enter a Business Name");
+        
+        const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+        const prefix = slug.split('-').map(w => w[0]).join('').toUpperCase().substring(0, 3) || 'BIZ';
+        const randomSuffix = Math.floor(100 + Math.random() * 900);
+        const id = 'BIZ-' + prefix + '-' + randomSuffix;
+        
+        document.getElementById('bizSlug').value = slug;
+        document.getElementById('bizId').value = id;
+        
+        try {
+            const res = await fetch('/api/businesses/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + localStorage.getItem('access_token') },
+                body: JSON.stringify({ id: id, slug: slug, name: name }) 
+            });
+            const data = await res.json();
+            if(res.ok) { alert('Business Created!'); closeBusinessModal(); }
+            else { alert('Error: ' + (data.detail || 'Unknown error')); }
+        } catch(e) { alert('Network error: ' + e.message); }
+    }
+
+    async function saveUser() {
+        const email = document.getElementById('userEmail').value;
+        const full_name = document.getElementById('userName').value;
+        const password = document.getElementById('userPass').value;
+        const business_id = document.getElementById('userBiz').value;
+        if(!email || !full_name || !password) return alert("Please fill all fields");
+        
+        try {
+            const res = await fetch('/api/users/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + localStorage.getItem('access_token') },
+                body: JSON.stringify({ email: email, full_name: full_name, password: password, role: 'operator', business_id: business_id })
+            });
+            const data = await res.json();
+            if(res.ok) { alert('User Invited Successfully!'); closeUserModal(); }
+            else { alert('Error: ' + (data.detail || 'Unknown error')); }
+        } catch(e) { alert('Network error: ' + e.message); }
+    }
     </script>
 </body>
 </html>

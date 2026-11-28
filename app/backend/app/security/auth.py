@@ -261,7 +261,18 @@ def forgot_password(
     are registered.
     """
     email = body.email.lower()
-    generic = {"success": True, "message": "If that email is registered, an OTP has been sent."}
+    
+    # Strict Tenant Validation
+    if not body.business_slug:
+        raise HTTPException(status_code=400, detail="Business slug is required.")
+        
+    biz = db.query(Business).filter(Business.slug == body.business_slug).first()
+    if not biz:
+        raise HTTPException(status_code=404, detail=f"Business '{body.business_slug}' not found.")
+        
+    user_exists = db.query(User).filter(User.email == email, User.business_id == biz.id).first()
+    if not user_exists:
+        raise HTTPException(status_code=404, detail=f"The email '{email}' is not a registered user of {biz.name}.")
 
     # Resolve the user within a tenant scope. business_slug absent = platform admin.
     tenant_display = "ONN Apparel Production ERP"
