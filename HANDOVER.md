@@ -392,3 +392,22 @@ These are the operating attributes for every LLM-assisted session on this projec
 **Revised M4-B definition:** Not "build 6 panels." Instead: **browser end-to-end test of the 10-stage UI**, fix what actually breaks. Shell inspection cannot prove runtime behavior — only the browser can.
 
 Prior session report (`ONNerp_sessionreport.txt`) is stale on this point. Do not re-open the "missing panels" task.
+
+---
+
+## Load Test Results — 2026-11-29
+
+Locust: 15 users, ramp 3/s, 5 min, host `http://127.0.0.1:8020`, 2 tenants
+(`onn` ×8, `sheriff-menswear` ×7). Locustfile committed at `80aa802`.
+
+- **Read endpoints:** 1,477 reqs, 0 failures, aggregate **p95 = 43ms**. PASS.
+- **Login endpoint:** 17 reqs, **7 × 429 (rate limiter)**, p95 = 570ms on successes (bcrypt cost).
+
+**Verdict:** Option A goal (p95 < 500ms excluding login) **PASS**.
+
+**Caveat for M8:** login rate limiter at current budget will lock out legitimate
+users at morning login surge (15 users in <5s → 41% 429s). Consider widening
+the budget or adding per-IP exponential backoff.
+
+Original locustfile header ("0% failures, p95 < 500ms aggregated") is
+unachievable with login in the mix; superseded by Option A.
