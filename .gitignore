@@ -50,3 +50,7 @@ onnerpstructure.txt
 # Frontend backups
 app/frontend/**/*.bak-*
 app/frontend/**/*.pre-*
+
+# Locust venv & results
+.venv-locust/
+*.html
