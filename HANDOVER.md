@@ -363,3 +363,17 @@ AMEND, DO NOT REBUILD.
 4. **Tenant Invariant:** There must be NO user without a `business_id`. The Platform Admin is a tenant (`platform-admin` / `BIZ-SYS-001`).
 5. **Injection Pattern:** Because the main `app.js` is scoped, any DOM-onclick handlers must have their corresponding JS defined directly inside `index.html` in a global `<script>` tag.
 6. **Admin Security:** Frontend hides the Admin panel if `activeBusinessSlug !== 'platform-admin'`. Backend strictly rejects `/api/businesses/` and `/api/users/` requests unless the JWT belongs to `BIZ-SYS-001`.
+
+---
+
+## Session Working Protocol — 2026-11-29
+
+These are the operating attributes for every LLM-assisted session on this project. They override any prior chat convention.
+
+1. **ERP sanity marker:** Every assistant reply MUST begin with the literal token `ERP` as a sanity marker. Absence of `ERP` means the reply is suspect and must be ignored.
+2. **One shell command at a time:** The assistant gives exactly ONE shell command per turn. The user runs it and pastes the result. Only then does the assistant issue the next single command. No multi-command blocks, no "run these three things."
+3. **Do not assume — check before editing:** No file edit, no commit, no claim of state is made from documentation alone. Verify live/disk first (`git status`, `tail`, `cat`, `ls`, curl). This extends the existing "Live > Disk > Dump" rule to *edits*, not just *readings*.
+4. **Progress is written into HANDOVER.md:** When a milestone step or sub-step is completed, the progress is recorded in this file. Chat alone is not a record.
+5. **Considerable changes are logged in HANDOVER.md AND git:** Any non-trivial change gets a handover entry and a git commit. Trivial changes (typos, whitespace) may skip the commit but still get a handover note if they affect behavior.
+6. **These protocol attributes live in HANDOVER.md:** This section itself is the record. Future sessions inherit the protocol from here, not from chat history.
+7. **No New JS (inherited):** Reuse existing functions and CSS. See Developer Rules above.
