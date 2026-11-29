@@ -377,3 +377,18 @@ These are the operating attributes for every LLM-assisted session on this projec
 5. **Considerable changes are logged in HANDOVER.md AND git:** Any non-trivial change gets a handover entry and a git commit. Trivial changes (typos, whitespace) may skip the commit but still get a handover note if they affect behavior.
 6. **These protocol attributes live in HANDOVER.md:** This section itself is the record. Future sessions inherit the protocol from here, not from chat history.
 7. **No New JS (inherited):** Reuse existing functions and CSS. See Developer Rules above.
+8. **Date every amendment:** All handover amendments carry an ISO `YYYY-MM-DD` date in the heading or body. No undated amendments.
+
+---
+
+## Correction — M4-B Phantom Task — 2026-11-29
+
+**The "6 missing UI panels" premise was false.** Verified live via grep + `sed` on `app/frontend/index.html` and `js/app.js`:
+
+- All 10 stage nav-items exist (lines 245–321).
+- The nav dispatcher (`app.js` line ~5884) has `else if` branches for all 10 modules, calling `refreshRMInspections()`, `refreshGRNOrders()`, `refreshIssueRMOrders()`, `refreshInternalFGOrders()`, `refreshFGInspections()`, `refreshFGInventory()`.
+- All 10 `#module-<STAGE>` containers exist in `index.html` (lines 571–1021), each with a `.data-table`, a `<tbody id="...Body">`, a search box, and a Refresh button.
+
+**Revised M4-B definition:** Not "build 6 panels." Instead: **browser end-to-end test of the 10-stage UI**, fix what actually breaks. Shell inspection cannot prove runtime behavior — only the browser can.
+
+Prior session report (`ONNerp_sessionreport.txt`) is stale on this point. Do not re-open the "missing panels" task.
