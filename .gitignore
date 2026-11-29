@@ -44,6 +44,8 @@ dump_chunks_*/
 
 # Scratch notes
 *Master Context.txt
+ONNerp_sessionreport.txt
+onnerpstructure.txt
 
 # Frontend backups
 app/frontend/**/*.bak-*
