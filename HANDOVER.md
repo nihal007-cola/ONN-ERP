@@ -411,3 +411,26 @@ the budget or adding per-IP exponential backoff.
 
 Original locustfile header ("0% failures, p95 < 500ms aggregated") is
 unachievable with login in the mix; superseded by Option A.
+
+---
+
+## M4-B: Add Business Form Unification — 2026-11-29
+
+**Issue:** Two "Add Business" flows existed. The admin nav-item opened `addBusinessModal` (Name only — no GST, no Address), which called one of two duplicate `saveBusiness()` copies that POST `{id, slug, name}` only. GST/Address/PAN silently dropped.
+
+**Root cause:** `newBusinessModal` + `createBusiness()` (app.js:6471) already capture GST/Address/PAN/State/legal_name/logo and send the full payload. But nav pointed at the legacy minimal modal, and Block 1 + Block 2 held shadowed duplicate `autoGenBizData`/`saveBusiness` definitions.
+
+**Fix (Option A — unify, no new JS):**
+- Deleted `addBusinessModal` HTML (was lines 381–399).
+- Deleted both `autoGenBizData()` copies and both `saveBusiness()` copies.
+- Repointed `openAddBusinessModal()` body to `openModal('newBusinessModal')` — one line change.
+- Nav line 347 unchanged: already inside `adminPanelSection`, so still platform-admin-only.
+- Net diff: `-86 / +1` on `index.html`. No changes to `app.js`.
+
+**Preserved (verified):** `openAddUserModal`, `fetchBusinessesForDropdown`, live `saveUser` (with `role`), `createBusiness`.
+
+**Verification:** `HTML parses`; `grep` for `addBusinessModal|autoGenBizData|saveBusiness` = 0; `/` and `/login` both 200; page references `newBusinessModal` ×3.
+
+**Backup:** `app/frontend/index.html.bak-m4b` (gitignored).
+
+**Result:** Adding a business now always captures GST No. and Address — both were already in the full modal, just never reachable from the admin nav.

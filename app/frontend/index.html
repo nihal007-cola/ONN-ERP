@@ -378,25 +378,6 @@
     
     
     <!-- Add Business Modal -->
-    <div class="modal" id="addBusinessModal">
-        <div class="modal-box" style="max-width:500px;">
-            <button class="modal-close" onclick="closeModal('addBusinessModal')" aria-label="Close">&times;</button>
-            <h2><i class="fas fa-building"></i> Add Business</h2>
-            <div class="form-row">
-                <div class="form-group">
-                    <label for="bizName">Business Name <span class="required">*</span></label>
-                    <input type="text" id="bizName" placeholder="e.g. Sheriff Menswear" oninput="autoGenBizData()">
-                </div>
-            </div>
-            <div class="form-row">
-                <div class="form-group">
-                    <label for="bizSlug">Slug (Auto)</label>
-                    <input type="text" id="bizSlug" readonly style="background:var(--bg-main); color:var(--text-muted);">
-                </div>
-                <div class="form-group">
-                    <label for="bizId">Business ID (Auto)</label>
-                    <input type="text" id="bizId" readonly style="background:var(--bg-main); color:var(--text-muted);">
-                </div>
             </div>
             <div class="form-actions" style="margin-top:20px; text-align:right;">
                 <button class="btn btn-primary" onclick="saveBusiness()">Create Business</button>
@@ -2156,44 +2137,6 @@
         }
     });
 
-    function autoGenBizData() {
-        const name = document.getElementById('bizName').value;
-        if (!name) {
-            document.getElementById('bizSlug').value = '';
-            document.getElementById('bizId').value = '';
-            return;
-        }
-        const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-        document.getElementById('bizSlug').value = slug;
-        const prefix = slug.split('-').map(w => w[0]).join('').toUpperCase().substring(0, 3) || 'BIZ';
-        const randomSuffix = Math.floor(100 + Math.random() * 900);
-        document.getElementById('bizId').value = 'BIZ-' + prefix + '-' + randomSuffix;
-    }
-
-    async function saveBusiness() {
-        const name = document.getElementById('bizName').value.trim();
-        if(!name) return alert("Please enter a Business Name");
-        
-        const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-        const prefix = slug.split('-').map(w => w[0]).join('').toUpperCase().substring(0, 3) || 'BIZ';
-        const randomSuffix = Math.floor(100 + Math.random() * 900);
-        const id = 'BIZ-' + prefix + '-' + randomSuffix;
-        
-        document.getElementById('bizSlug').value = slug;
-        document.getElementById('bizId').value = id;
-        
-        try {
-            const res = await fetch('/api/businesses/', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + localStorage.getItem('access_token') },
-                body: JSON.stringify({ id: id, slug: slug, name: name }) 
-            });
-            const data = await res.json();
-            if(res.ok) { if(typeof showToast !== 'undefined') showToast('Business created successfully.', 'success'); else showToast('Business created successfully.', 'success'); closeBusinessModal(); }
-            else { if(typeof showToast !== 'undefined') showToast((data.detail || 'Unknown error'), 'error'); else showToast((data.detail || 'Unknown error'), 'error'); }
-        } catch(e) { alert('Network error: ' + e.message); }
-    }
-
     async function saveUser() {
         const email = document.getElementById('userEmail').value;
         const full_name = document.getElementById('userName').value;
@@ -2219,23 +2162,12 @@
     <script>
     // Global Admin Functions
     function openAddBusinessModal() { 
-        document.getElementById('addBusinessModal').classList.add('active'); 
+        openModal('newBusinessModal'); 
     }
     function openAddUserModal() { 
         fetchBusinessesForDropdown();
         document.getElementById('addUserModal').classList.add('active'); 
     }
-
-    function autoGenBizData() {
-        const name = document.getElementById('bizName').value;
-        if (!name) { document.getElementById('bizSlug').value = ''; document.getElementById('bizId').value = ''; return; }
-        const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-        document.getElementById('bizSlug').value = slug;
-        const prefix = slug.split('-').map(w => w[0]).join('').toUpperCase().substring(0, 3) || 'BIZ';
-        const randomSuffix = Math.floor(100 + Math.random() * 900);
-        document.getElementById('bizId').value = 'BIZ-' + prefix + '-' + randomSuffix;
-    }
-
     async function fetchBusinessesForDropdown() {
         try {
             const res = await fetch('/api/businesses/', { headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') } });
@@ -2247,23 +2179,6 @@
                 }
             }
         } catch(e) { console.error('Failed to fetch businesses', e); }
-    }
-
-    async function saveBusiness() {
-        const name = document.getElementById('bizName').value.trim();
-        if(!name) return alert("Please enter a Business Name");
-        const slug = document.getElementById('bizSlug').value;
-        const id = document.getElementById('bizId').value;
-        try {
-            const res = await fetch('/api/businesses/', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + localStorage.getItem('access_token') },
-                body: JSON.stringify({ id: id, slug: slug, name: name }) 
-            });
-            const data = await res.json();
-            if(res.ok) { if(typeof showToast !== 'undefined') showToast('Business created successfully.', 'success'); else showToast('Business created successfully.', 'success'); window.location.reload(); }
-            else { if(typeof showToast !== 'undefined') showToast((data.detail || 'Unknown error'), 'error'); else showToast((data.detail || 'Unknown error'), 'error'); }
-        } catch(e) { alert('Network error: ' + e.message); }
     }
 
     async function saveUser() {
