@@ -537,3 +537,5 @@ unachievable with login in the mix; superseded by Option A.
 - Duplicate IDs: `adminPanelSection`, `fgInspOrderId` (deferred to M8).
 - Missing Dockerfile in `app/ops/dashboard` (deferred to M8).
 - `saveUser` still has a shadowed dead copy in `index.html` (harmless, M4-B cleanup).
+
+**REMINDER TO AI:** All replies start with ERP. One command at a time. Check before editing.
