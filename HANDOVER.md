@@ -434,3 +434,29 @@ unachievable with login in the mix; superseded by Option A.
 **Backup:** `app/frontend/index.html.bak-m4b` (gitignored).
 
 **Result:** Adding a business now always captures GST No. and Address — both were already in the full modal, just never reachable from the admin nav.
+
+---
+
+## M4-B: Add Business / Add User Deduplication — 2026-11-30
+
+**Requirement locked:** "Add Business" and "Add User" exist exactly once each, visible only in platform-admin login. Backend gate (frontend hides admin nav unless `activeBusinessSlug === 'platform-admin'`) already enforced via `adminPanelSection`.
+
+**Found on disk:** 5 competing business modals, 4 competing user modals, duplicate IDs `businessModal` ×2, `userModal` ×2. Layout break (table pushed below sidebar) traced to a −3 div imbalance.
+
+**Root cause chain:**
+1. Prior M4-B surgery (commit `b03c764`) deleted `addBusinessModal` lines 381–399 but left a 7-line orphan block (380–386) with delta −3 divs. `html.parser` leniency hid it; the browser's parser closed an outer container early → layout break.
+2. Two more legacy modal pairs existed at 432–457, 459–487, 490–514, 515–543 (`businessModal` ×2, `userModal` ×2) — internally balanced but dead orphaned markup.
+
+**Fix:**
+- Deleted orphan block 380–386 (delta −3 → balances file).
+- Deleted 432–543 (dead duplicate modals, internal delta 0).
+- File now: `502/502` divs, delta 0.
+- Survivors verified: `newBusinessModal`, `editBusinessModal`, `addUserModal`, `editUserModal` — exactly one of each.
+- Nav repoint from prior commit stands: `openAddBusinessModal()` → `openModal('newBusinessModal')`.
+
+**Known pre-existing (not touched):**
+- Duplicate IDs `adminPanelSection` (345, 366) and `fgInspOrderId` — outside M4-B scope, flagged for M8 hardening.
+
+**Verification:** page 200; browser hard-refresh confirmed sidebar layout restored, Add Business opens full modal (GST/Address/PAN/State), Add User modal opens with dynamic business dropdown, Edit Sheriff pre-fills GST `29ABCDE1234F1Z5` / PAN `ABCDE1234F` / state Karnataka / address.
+
+**Backups (gitignored):** `index.html.bak-m4b`, `index.html.bak-orphans`.

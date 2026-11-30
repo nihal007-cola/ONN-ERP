@@ -377,13 +377,6 @@
 
     
     
-    <!-- Add Business Modal -->
-            </div>
-            <div class="form-actions" style="margin-top:20px; text-align:right;">
-                <button class="btn btn-primary" onclick="saveBusiness()">Create Business</button>
-            </div>
-        </div>
-    </div>
 
     <!-- Add User Modal -->
     <div class="modal" id="addUserModal">
@@ -429,118 +422,6 @@
     </div>
 
 
-    <div id="businessModal" class="modal" style="display: none;">
- style="display: none;">
-        <div class="modal-box">
-            <div class="modal-header">
-                <h3>Add New Business</h3>
-                <button class="modal-close" onclick="closeBusinessModal()">&times;</button>
-            </div>
-            <div class="modal-body" style="display: flex; flex-direction: column; gap: 16px;">
-                <div>
-                    <label style="font-size: 13px; color: var(--text-muted);">Business Name</label>
-                    <input id="bizName" class="input" style="width: 100%;" placeholder="e.g. Sheriff Menswear" oninput="autoGenBizData()">
-                </div>
-                <div style="display: flex; gap: 12px;">
-                    <div style="flex: 1;">
-                        <label style="font-size: 13px; color: var(--text-muted);">Slug</label>
-                        <input id="bizSlug" class="input" style="width: 100%;" readonly>
-                    </div>
-                    <div style="flex: 1;">
-                        <label style="font-size: 13px; color: var(--text-muted);">Business ID</label>
-                        <input id="bizId" class="input" style="width: 100%;" readonly>
-                    </div>
-                </div>
-                <button class="btn-primary" onclick="saveBusiness()" style="padding: 12px;">Create Business</button>
-            </div>
-        </div>
-    </div>
-
-    <div id="userModal" class="modal" style="display: none;">
-        <div class="modal-box">
-            <div class="modal-header">
-                <h3>Invite New User</h3>
-                <button class="modal-close" onclick="closeUserModal()">&times;</button>
-            </div>
-            <div class="modal-body" style="display: flex; flex-direction: column; gap: 16px;">
-                <div>
-                    <label style="font-size: 13px; color: var(--text-muted);">Email Address</label>
-                    <input id="userEmail" class="input" type="email" style="width: 100%;" placeholder="you@example.com">
-                </div>
-                <div>
-                    <label style="font-size: 13px; color: var(--text-muted);">Full Name</label>
-                    <input id="userName" class="input" style="width: 100%;" placeholder="John Doe">
-                </div>
-                <div>
-                    <label style="font-size: 13px; color: var(--text-muted);">Temporary Password</label>
-                    <input id="userPass" class="input" type="password" style="width: 100%;" placeholder="Min 8 characters">
-                </div>
-                <div>
-                    <label style="font-size: 13px; color: var(--text-muted);">Assign Business</label>
-                    <select id="userBiz" class="input" style="width: 100%;">
-                        <option value="">Loading businesses...</option>
-                    </select>
-                </div>
-                <button class="btn-primary" onclick="saveUser()" style="padding: 12px;">Send Invite</button>
-            </div>
-        </div>
-    </div>
-
-</aside>
-    <div id="businessModal" class="modal" style="display: none; z-index: 999999; position: fixed; inset: 0; background: rgba(0,0,0,0.6); align-items: center; justify-content: center;">
-        <div class="modal-box" style="width: 100%; max-width: 420px; background: var(--bg-card); border-radius: 12px; border: 1px solid var(--border); overflow: hidden;">
-            <div class="modal-header" style="padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
-                <h3 style="margin: 0; font-size: 18px;">Add New Business</h3>
-                <button class="modal-close" onclick="closeBusinessModal()" style="background: none; border: none; color: white; font-size: 24px; cursor: pointer;">&times;</button>
-            </div>
-            <div class="modal-body" style="padding: 20px; display: flex; flex-direction: column; gap: 16px;">
-                <div>
-                    <label style="display: block; margin-bottom: 8px; font-size: 13px; color: var(--text-muted);">Business Name</label>
-                    <input id="bizName" class="input" placeholder="e.g. ONN Apparel" style="width: 100%; padding: 10px; background: var(--bg-panel); color: white; border: 1px solid var(--border); border-radius: 6px;" oninput="autoGenBizData()">
-                </div>
-                <div style="display: flex; gap: 12px;">
-                    <div style="flex: 1;">
-                        <label style="display: block; margin-bottom: 8px; font-size: 13px; color: var(--text-muted);">Slug</label>
-                        <input id="bizSlug" class="input" readonly style="width: 100%; padding: 10px; background: var(--bg-card); color: var(--text-muted); border: 1px solid var(--border); border-radius: 6px;">
-                    </div>
-                    <div style="flex: 1;">
-                        <label style="display: block; margin-bottom: 8px; font-size: 13px; color: var(--text-muted);">Business ID</label>
-                        <input id="bizId" class="input" readonly style="width: 100%; padding: 10px; background: var(--bg-card); color: var(--text-muted); border: 1px solid var(--border); border-radius: 6px;">
-                    </div>
-                </div>
-                <button class="btn-primary" onclick="saveBusiness()" style="margin-top: 8px; padding: 12px; background: var(--accent); color: white; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">Create Business</button>
-            </div>
-        </div>
-    </div>
-    <div id="userModal" class="modal" style="display: none; z-index: 999999; position: fixed; inset: 0; background: rgba(0,0,0,0.6); align-items: center; justify-content: center;">
-        <div class="modal-box" style="width: 100%; max-width: 420px; background: var(--bg-card); border-radius: 12px; border: 1px solid var(--border); overflow: hidden;">
-            <div class="modal-header" style="padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
-                <h3 style="margin: 0; font-size: 18px;">Invite New User</h3>
-                <button class="modal-close" onclick="closeUserModal()" style="background: none; border: none; color: white; font-size: 24px; cursor: pointer;">&times;</button>
-            </div>
-            <div class="modal-body" style="padding: 20px; display: flex; flex-direction: column; gap: 16px;">
-                <div>
-                    <label style="display: block; margin-bottom: 8px; font-size: 13px; color: var(--text-muted);">Email Address</label>
-                    <input id="userEmail" class="input" placeholder="you@example.com" style="width: 100%; padding: 10px; background: var(--bg-panel); color: white; border: 1px solid var(--border); border-radius: 6px;">
-                </div>
-                <div>
-                    <label style="display: block; margin-bottom: 8px; font-size: 13px; color: var(--text-muted);">Full Name</label>
-                    <input id="userName" class="input" placeholder="John Doe" style="width: 100%; padding: 10px; background: var(--bg-panel); color: white; border: 1px solid var(--border); border-radius: 6px;">
-                </div>
-                <div>
-                    <label style="display: block; margin-bottom: 8px; font-size: 13px; color: var(--text-muted);">Temporary Password</label>
-                    <input id="userPass" class="input" type="password" placeholder="Min 8 characters" style="width: 100%; padding: 10px; background: var(--bg-panel); color: white; border: 1px solid var(--border); border-radius: 6px;">
-                </div>
-                <div>
-                    <label style="display: block; margin-bottom: 8px; font-size: 13px; color: var(--text-muted);">Assign Business</label>
-                    <select id="userBiz" class="input" style="width: 100%; padding: 10px; background: var(--bg-panel); color: white; border: 1px solid var(--border); border-radius: 6px;">
-                        <option value="BIZ-ONN-001">ONN Apparel</option>
-                    </select>
-                </div>
-                <button class="btn-primary" onclick="saveUser()" style="margin-top: 8px; padding: 12px; background: var(--accent); color: white; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">Send Invite</button>
-            </div>
-        </div>
-    </div>
 
 
         <!-- ==============================================================
