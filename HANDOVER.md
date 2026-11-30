@@ -488,3 +488,52 @@ unachievable with login in the mix; superseded by Option A.
 - **M7 (Human Resources):** Attendance + **Payroll**.
 - **M8 (Hardening & Ops):** Multi-tenant invariant enforcement. Fix `boot.log` dashboard error. Nightly backups.
 - **M9 (Final QA & MVP):** Entire app QA. Full walkthroughs. Deployment to AWS/On-Prem is post-M9.
+
+---
+
+## Session Summary & Handover — 2026-11-30 (End of Chat)
+
+### 1. Current Status (M4-B / M5 / M6 / M7 Scoping)
+- **Architecture:** Shifted from a single 10-stage manufacturing app to a **Dual-Mode ERP**.
+- **Navigation Refactored:** Main nav is now: Dashboard, Master Data, Manufacturing (collapsible), Direct Sales (POS), Human Resources, Tally Bridge, Admin.
+- **Manufacturing Menu:** Converted to a native HTML `<details>` accordion. 10 stages now live inside it. No new JS needed.
+- **Direct Sales (POS):** Scoped. Supports B2B (wholesale) and B2C (retail). Unified Master Data (Parties, RM, FG).
+- **Human Resources (HR):** Scoped. Includes Attendance + **Payroll** (crucial update).
+- **Tally Bridge:** Scoped. `app/tally/` will house XML exporters.
+- **QA:** Deferred to M9. We are building the complete UI first.
+
+### 2. Immediate Next Step (M4-B UI Polish)
+- **Issue 1:** `RM_INVENTORY` and `MASTER_FG` are still trapped outside the Master Data group and sitting inside/above Manufacturing.
+- **Issue 2:** `FG_INVENTORY` needs to move into the Manufacturing group (it is currently under Master Data).
+- **Issue 3:** Nav alignment is off (indentation of sub-items needs CSS tweaking).
+- **Next Task:** Fix the Master Data vs Manufacturing HTML boundaries, adjust the `<details>` CSS for perfect alignment, and ensure all 10 stages are inside Manufacturing.
+
+### 3. Backend Status (L2 & L4)
+- **L2 (FastAPI):** Stable. Validated with Locust (15 users, p95 43ms). `createBusiness()` validates all fields except Logo. `autoGenNewBusinessFields()` restored for ID/Slug.
+- **L4 (ERPNext):** Site created, master data seeded, `client.py` ready. Awaiting POS/Billing integration.
+
+### 4. Grand Plan (M4–M9)
+- **M4:** Finish UI. Scaffold Direct Sales, HR, Tally. Fix nav alignment.
+- **M5:** Tally XML Bridge.
+- **M6:** Billing & POS (B2B/B2C) → ERPNext Invoices.
+- **M7:** HR + Payroll.
+- **M8:** Hardening (multi-tenant, backups, dashboard Dockerfile).
+- **M9:** Final QA (Manufacturing walkthrough, POS checkout, OTP email). AWS/On-prem deployment post-M9.
+
+### 5. Chat Attributes (Locked)
+- **ERP Marker:** Every reply MUST start with `ERP`.
+- **One Command:** Exactly one shell command per turn. Wait for output.
+- **Check Before Edit:** No blind edits. Verify live files/DB first.
+- **Log Everything:** Considerable changes go to `HANDOVER.md` AND git commit.
+- **No New JS:** Reuse existing `.nav-item`, `.form-card`, `.table` patterns. 
+- **Date Every Amendment:** ISO YYYY-MM-DD on all handover entries.
+
+### 6. Critical Credentials (for next session)
+- **ONN Admin:** `admin@onnerp.com` / `admin123` / `onn`
+- **Platform Admin:** `nawnitnihal@gmail.com` / `nihalandnihal` / `platform-admin`
+- **Sheriff Admin:** `nihalnawnit@gmail.com` / `nihalandnihal` / `sheriff-menswear`
+
+### 7. Known Issues / Tech Debt
+- Duplicate IDs: `adminPanelSection`, `fgInspOrderId` (deferred to M8).
+- Missing Dockerfile in `app/ops/dashboard` (deferred to M8).
+- `saveUser` still has a shadowed dead copy in `index.html` (harmless, M4-B cleanup).

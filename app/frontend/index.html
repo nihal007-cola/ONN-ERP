@@ -194,6 +194,24 @@
     box-shadow: 0 6px 18px rgba(22, 179, 100, 0.45);
 }
 .ob-continue:active { transform: translateY(1px); }
+  .nav-item-accordion {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 16px;
+      color: var(--text-muted);
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      border-radius: var(--radius-md);
+      transition: background 0.2s, color 0.2s;
+      margin-bottom: 2px;
+  }
+  .nav-item-accordion:hover {
+      background: var(--bg-tint);
+      color: var(--text-main);
+  }
+  .nav-item-accordion i { width: 18px; text-align: center; }
 </style>
 </head>
 <body>
@@ -240,8 +258,14 @@
             </div>
 
             <nav class="panel-nav">
+                <!-- Dashboard -->
+                <div class="nav-item" data-module="REPORTS">
+                    <i class="fas fa-chart-pie"></i>
+                    <span>Dashboard</span>
+                </div>
+
                 <!-- Master Data -->
-                <div class="nav-group-label">Master</div>
+                <div class="nav-group-label">Master Data</div>
                 <div class="nav-item" data-module="MASTER_PARTY">
                     <i class="fas fa-users"></i>
                     <span>Party</span>
@@ -252,80 +276,102 @@
                     <span>RM Inventory</span>
                     <span class="badge-nav" id="inventoryCount">0</span>
                 </div>
-
                 <div class="nav-item" data-module="MASTER_FG">
                     <i class="fas fa-puzzle-piece"></i>
                     <span>FG Templates</span>
                     <span class="badge-nav" id="fgTemplateCount">0</span>
                 </div>
 
-                <!-- Order flow -->
-                <div class="nav-group-label">Order</div>
-                <div class="nav-item active" data-module="BUYER_ORDER">
+                <!-- Manufacturing (Collapsible) -->
+                <style>
+                    details.nav-accordion { margin-bottom: 2px; }
+                    details.nav-accordion summary {
+                        display: flex; align-items: center; gap: 12px;
+                        padding: 10px 16px; color: var(--text-muted);
+                        font-size: 14px; font-weight: 500; cursor: pointer;
+                        border-radius: var(--radius-md);
+                        transition: background 0.2s, color 0.2s;
+                        list-style: none; user-select: none;
+                    }
+                    details.nav-accordion summary::-webkit-details-marker { display: none; }
+                    details.nav-accordion summary:hover { background: var(--bg-tint); color: var(--text-main); }
+                    details.nav-accordion summary i.fa-industry { width: 18px; text-align: center; }
+                    details.nav-accordion summary .mfg-chevron { margin-left: auto; font-size: 0.8em; transition: transform 0.2s; }
+                    details.nav-accordion[open] summary .mfg-chevron { transform: rotate(180deg); }
+                    details.nav-accordion .nav-subitems { padding-left: 12px; }
+                </style>
+                <details class="nav-accordion">
+                    <summary>
+                        <i class="fas fa-industry"></i>
+                        <span>Manufacturing</span>
+                        <i class="fas fa-chevron-down mfg-chevron"></i>
+                    </summary>
+                    <div class="nav-subitems">
+                        <div class="nav-item active" data-module="BUYER_ORDER">
                     <i class="fas fa-file-invoice"></i>
                     <span>Buyer Orders</span>
                     <span class="badge-nav" id="buyerCount">0</span>
                 </div>
-                <div class="nav-item" data-module="BOM_COSTING">
+                        <div class="nav-item" data-module="BOM_COSTING">
                     <i class="fas fa-layer-group"></i>
                     <span>BOM Costing</span>
                     <span class="badge-nav" id="bomCount">0</span>
                 </div>
-                <div class="nav-item" data-module="COSTING_APPROVAL">
+                        <div class="nav-item" data-module="COSTING_APPROVAL">
                     <i class="fas fa-check-double"></i>
                     <span>Costing Approval</span>
                     <span class="badge-nav" id="approvalCount">0</span>
                 </div>
-
-                <!-- Material -->
-                <div class="nav-group-label">Material</div>
-                <div class="nav-item" data-module="RW_ORDER">
+                        <div class="nav-item" data-module="RW_ORDER">
                     <i class="fas fa-boxes"></i>
                     <span>RM Order</span>
                     <span class="badge-nav" id="rmOrderCount">0</span>
                 </div>
-                <div class="nav-item" data-module="RW_INSPECTION">
+                        <div class="nav-item" data-module="RW_INSPECTION">
                     <i class="fas fa-microscope"></i>
                     <span>RM Inspection</span>
                     <span class="badge-nav" id="rmInspectionCount">0</span>
                 </div>
-                <div class="nav-item" data-module="RW_GRN">
+                        <div class="nav-item" data-module="RW_GRN">
                     <i class="fas fa-clipboard-check"></i>
                     <span>GRN</span>
                     <span class="badge-nav" id="grnCount">0</span>
                 </div>
-
-                <!-- Production -->
-                <div class="nav-group-label">Production</div>
-                <div class="nav-item" data-module="INTERNAL_FG_ORDER">
+                        <div class="nav-item" data-module="INTERNAL_FG_ORDER">
                     <i class="fas fa-industry"></i>
                     <span>FG Order</span>
                     <span class="badge-nav" id="fgOrderCount">0</span>
                 </div>
-                <div class="nav-item" data-module="RW_ISSUE">
+                        <div class="nav-item" data-module="RW_ISSUE">
                     <i class="fas fa-arrow-right-from-bracket"></i>
                     <span>Issue RM</span>
                     <span class="badge-nav" id="issueCount">0</span>
                 </div>
-
-                <!-- Quality -->
-                <div class="nav-group-label">Quality</div>
-                <div class="nav-item" data-module="FG_INSPECTION">
+                        <div class="nav-item" data-module="FG_INSPECTION">
                     <i class="fas fa-clipboard-list"></i>
                     <span>FG Inspection</span>
                     <span class="badge-nav" id="fgInspectionCount">0</span>
                 </div>
-
-                <!-- Dispatch & Analytics -->
-                <div class="nav-group-label">Dispatch</div>
-                <div class="nav-item" data-module="FG_INVENTORY">
+                        <div class="nav-item" data-module="FG_INVENTORY">
                     <i class="fas fa-box-open"></i>
                     <span>FG Inventory</span>
                     <span class="badge-nav" id="fgInvCount">0</span>
                 </div>
-                <div class="nav-item" data-module="REPORTS">
-                    <i class="fas fa-chart-pie"></i>
-                    <span>Reports</span>
+                    </div>
+                </details>
+
+                <!-- New Modules (Placeholders) -->
+                <div class="nav-item" data-module="DIRECT_SALES">
+                    <i class="fas fa-cash-register"></i>
+                    <span>Direct Sales (POS)</span>
+                </div>
+                <div class="nav-item" data-module="HR_PAYROLL">
+                    <i class="fas fa-users-cog"></i>
+                    <span>Human Resources</span>
+                </div>
+                <div class="nav-item" data-module="TALLY_BRIDGE">
+                    <i class="fas fa-file-invoice-dollar"></i>
+                    <span>Tally Bridge</span>
                 </div>
 
                 <!-- Platform (visible only to platform admin) -->

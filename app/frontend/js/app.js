@@ -5886,6 +5886,7 @@ document.addEventListener('DOMContentLoaded', function() {
     document.querySelectorAll('.nav-item').forEach(item => {
         item.addEventListener('click', function() {
             const module = this.dataset.module;
+            if (!module) return; // Ignore accordion toggles
             localStorage.setItem('activeModule', module);
 
             document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
