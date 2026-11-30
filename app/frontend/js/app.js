@@ -6468,6 +6468,31 @@ function _wireNewBusinessAutoGen() {
     });
 }
 
+function autoGenNewBusinessFields() {
+    const name = document.getElementById('nbName').value.trim();
+    if (!name) {
+        document.getElementById('nbSlug').value = '';
+        document.getElementById('nbId').value = '';
+        return;
+    }
+    // Only auto-generate if the user hasn't manually unlocked and changed them
+    const slugInput = document.getElementById('nbSlug');
+    const idInput = document.getElementById('nbId');
+    
+    // Generate Slug
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    if (!slugInput.dataset.unlocked) {
+        slugInput.value = slug;
+    }
+    
+    // Generate ID
+    if (!idInput.dataset.unlocked) {
+        const prefix = slug.split('-').map(w => w[0]).join('').toUpperCase().substring(0, 3) || 'BIZ';
+        const randomSuffix = Math.floor(100 + Math.random() * 900);
+        idInput.value = 'BIZ-' + prefix + '-' + randomSuffix;
+    }
+}
+
 async function createBusiness() {
     const payload = {
         id: (document.getElementById('nbId').value || '').trim(),
@@ -6480,8 +6505,8 @@ async function createBusiness() {
         logo_path: (document.getElementById('nbLogo').value || '').trim() || null,
         address: (document.getElementById('nbAddress').value || '').trim() || null
     };
-    if (!payload.id || !payload.slug || !payload.name) {
-        showToast('Business ID, Slug, and Name are required', 'error');
+    if (!payload.id || !payload.slug || !payload.name || !payload.legal_name || !payload.gst_no || !payload.pan_no || !payload.state || !payload.address) {
+        showToast('All fields except Logo URL are required', 'error');
         return;
     }
     try {

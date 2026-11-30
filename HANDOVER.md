@@ -460,3 +460,31 @@ unachievable with login in the mix; superseded by Option A.
 **Verification:** page 200; browser hard-refresh confirmed sidebar layout restored, Add Business opens full modal (GST/Address/PAN/State), Add User modal opens with dynamic business dropdown, Edit Sheriff pre-fills GST `29ABCDE1234F1Z5` / PAN `ABCDE1234F` / state Karnataka / address.
 
 **Backups (gitignored):** `index.html.bak-m4b`, `index.html.bak-orphans`.
+
+---
+
+## Grand Architecture Update & Scope Lock — 2026-11-30
+
+### 1. Navigation Structure (Top-Level)
+- **Dashboard**
+- **Master Data** (Unified: Parties, RM, FG, Categories)
+- **Manufacturing** (Collapsible menu: current 10-stage workflow)
+- **Direct Sales** (POS: B2B / B2C adaptability)
+- **Human Resources** (Attendance + Payroll)
+- **Tally Bridge** (L3)
+- **Reports** (Global)
+- **Admin** (Platform Admin only)
+
+### 2. Dual-Mode Business Logic
+- **Manufacturing:** Buys raw materials. Builds inventory (the 10-stage flow).
+- **Direct Sales (POS):** Buys finished goods. Sells directly to buyers.
+- **Unified Master:** A single master list for all Parties (Suppliers/Buyers) and Items (RM/FG). No duplicate customer lists. 
+- **UI Consistency Rule:** All purchase orders, invoices, and new module screens MUST use the existing `.form-card`, `.table`, and `.modal` CSS DNA. No new JS frameworks. It must look like one app.
+
+### 3. Milestone Restructuring (QA deferred to end)
+- **M4 (Build & Complete):** Finish 10-stage UI. Scaffold Direct Sales, Human Resources, Tally Bridge. No final QA yet.
+- **M5 (Tally Bridge):** `app/tally/` exporters.
+- **M6 (Billing & Direct Sales):** GST invoices. B2B/B2C POS → ERPNext.
+- **M7 (Human Resources):** Attendance + **Payroll**.
+- **M8 (Hardening & Ops):** Multi-tenant invariant enforcement. Fix `boot.log` dashboard error. Nightly backups.
+- **M9 (Final QA & MVP):** Entire app QA. Full walkthroughs. Deployment to AWS/On-Prem is post-M9.

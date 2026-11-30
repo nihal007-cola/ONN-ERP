@@ -501,14 +501,18 @@
                 const list = await r.json();
                 sel.innerHTML = '';
                 const plat = document.createElement('option');
-                plat.value = 'platform';
-                plat.textContent = '\u2014 Platform admin \u2014';
+                plat.value = '';
+                plat.disabled = true;
+                plat.selected = true;
+                plat.textContent = '-- Select Business --';
                 sel.appendChild(plat);
                 if (forgotSel) {
                     forgotSel.innerHTML = '';
                     const plat2 = document.createElement('option');
-                    plat2.value = 'platform';
-                    plat2.textContent = '\u2014 Platform admin \u2014';
+                    plat2.value = '';
+                    plat2.disabled = true;
+                    plat2.selected = true;
+                    plat2.textContent = '-- Select Business --';
                     forgotSel.appendChild(plat2);
                 }
                 list.forEach(b => {
