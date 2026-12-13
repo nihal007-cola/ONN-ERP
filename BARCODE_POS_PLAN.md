@@ -389,3 +389,90 @@ Layer 1 and 1b share the same `/api/*` backend. POS is a different UI shell, not
 9. **UPI dynamic intent** — direct UPI deep-link (`upi://pay?...`) or payment gateway?
 10. **E-invoice IRN** — in v1 or v2? Depends on your turnover.
 11. **Card EDC integration** — physical terminal (no integration) or Pinelabs/Razorpay API?
+
+---
+
+# ADDENDUM #2 — 2026-12-13 (Session 2, cont.)
+
+## QR payload design — FINAL
+
+**QR encodes:** `https://onnerp.officesofnawnitnihal.com/s/{scan_token}`
+
+Where `scan_token` = 16-char lowercase hex (64 bits, e.g. `7f3a9c2e8d1b4f6a`).
+- **Opaque.** Unrelated to `barcode_id`. Cannot be enumerated (2^64 space).
+- **Revocable.** Rotate by updating `fg_units.scan_token`.
+- **Generic-scanner-safe.** Landing page only exposes a branded message — no SKU, no price, no tenant data.
+
+### Two scan paths
+
+| Scanner | Path | Result |
+|---|---|---|
+| **Generic QR reader** (phone camera, browser) | `GET /s/{token}` (public, rate-limited) | Branded landing page: OfficesONN GIF + "Get ONNerp. Connect with our admin." |
+| **ONNerp app / hardware scanner** | Extract token → `GET /api/fg-unit/scan-by-token/{token}` (JWT) | Full unit data: barcode, SKU, status, store, traceability |
+
+### Two identifiers per unit
+
+`fg_units`:
+- `barcode_id` — `ONN-1-000317` (human-readable, internal — printed under QR as text, used in ERPNext, invoices, reports)
+- `scan_token` — `7f3a9c2e8d1b4f6a` (what's in the QR, opaque, revocable)
+
+QR only carries `scan_token`. `barcode_id` is never in the QR.
+
+### Landing page (`GET /s/{token}`)
+- Serves `app/frontend/public/scan-landing.html`
+- Variables filled: none (static, no data leak — even valid vs invalid token returns same page shape)
+- Content:
+  - Animated OfficesONN logo GIF
+  - Headline: **"Get ONNerp."**
+  - Subtext: **"Connect with our admin."**
+  - Contact link (mailto or WhatsApp — TBD)
+- Rate-limited: 10 req/min/IP
+- **Does NOT confirm token validity.** A valid token and invalid token look the same to a stranger.
+
+### ENV
+```
+SCAN_BASE_URL=https://onnerp.officesofnawnitnihal.com
+```
+Used to build QR payload. Changeable without re-minting units — QR regenerated at print time from `SCAN_BASE_URL + '/s/' + scan_token`.
+
+---
+
+## Milestone X — Foundation (STARTING)
+
+### Step X1: schema
+New tables + `users.store_id`:
+- `stores`
+- `fg_units` (with `barcode_id` + `scan_token` both unique)
+- `stock_transfers`
+- `pos_orders`, `pos_order_lines`
+- `users.store_id` column (nullable)
+
+### Step X2: barcode generator + token generator
+- `barcode_id` format: `ONN-{business_short}-{seq:06d}` via `SequenceCounter`
+- `scan_token` format: `secrets.token_hex(8)` = 16 hex chars
+
+### Step X3: minting hook in `fg_inspection.py`
+- On FG Inspection PASS → for each passed unit → create one `fg_units` row
+- `source='PRODUCTION'`, `buyer_order_id`, `stage_ledger_id` filled
+- `status='IN_STOCK'`, `store_id=NULL` (tenant-level, unassigned)
+
+### Step X4: minting hook in `grn.py` (Outward PO)
+- On tenant FG purchase GRN → same minting, `source='PURCHASE'`, `outward_po_id` filled
+
+### Step X5: QR generation + label print
+- `GET /api/fg-unit/{barcode_id}/qr.png` → PNG of QR
+- `GET /api/fg-unit/labels.pdf?ids=...` → A4 sheet, N per row, code + brand
+- `GET /api/fg-unit/labels.zpl?ids=...` → ZPL text file
+
+### Step X6: landing page
+- `app/frontend/public/scan-landing.html` + `app/frontend/public/scan-assets/officesonn.gif`
+
+### Step X7: scan API
+- `GET /s/{token}` → serves landing page (public)
+- `GET /api/fg-unit/scan-by-token/{token}` → unit data (JWT)
+
+### Acceptance
+- Fresh FG Inspection PASS mints units with `barcode_id` + `scan_token`
+- Scanning QR with phone → branded landing
+- Scanning QR in ONNerp app → unit data
+- Printing labels produces QR + barcode text
