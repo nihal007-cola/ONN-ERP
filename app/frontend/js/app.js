@@ -17,6 +17,22 @@ let rmSupplierCb = null;
 let storedBOMState = null;
 
 // ==============================================================
+// SECTION 1.5: AUTHENTICATION INTERCEPTOR
+// ==============================================================
+// Intercept all fetch calls to catch expired tokens globally.
+const originalFetch = window.fetch;
+window.fetch = async function(...args) {
+    const response = await originalFetch.apply(this, args);
+    if (response.status === 401) {
+        console.warn('[AUTH] 401 Unauthorized - token expired. Redirecting to login.');
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('user');
+        window.location.href = '/login';
+    }
+    return response;
+};
+
+// ==============================================================
 // SECTION 2: ERP STATE OBJECT
 // ==============================================================
 

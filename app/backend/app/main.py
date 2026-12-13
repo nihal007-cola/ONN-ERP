@@ -18,13 +18,18 @@ app = FastAPI(title=settings.app_name, version="1.0.0")
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list,
                    allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
-for r in (auth_router, businesses.router, users.router, master_data.router,
-          master_inventory.router, buyer_order.router, bom.router,
-          costing_approval.router, rm_order.router, rm_inspection.router,
-          grn.router, issue_rm.router, internal_fg_order.router,
-          fg_inspection.router, fg_inventory.router, reports.router,
-          utils.router, google_sheets.router):
-    app.include_router(r)
+# routers that already declare /api in their own prefix
+app.include_router(auth_router)
+app.include_router(businesses.router)
+app.include_router(users.router)
+
+# every other router mounts under /api so the frontend's API.baseUrl='' + '/api/...' works
+for r in (master_data.router, master_inventory.router, buyer_order.router,
+          bom.router, costing_approval.router, rm_order.router,
+          rm_inspection.router, grn.router, issue_rm.router,
+          internal_fg_order.router, fg_inspection.router, fg_inventory.router,
+          reports.router, utils.router, google_sheets.router):
+    app.include_router(r, prefix="/api")
 
 @app.on_event("startup")
 def _startup():
