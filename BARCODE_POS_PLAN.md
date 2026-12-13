@@ -234,3 +234,158 @@ cd ~/ONNerp && docker compose ps --format "table {{.Name}}\t{{.Status}}" && git 
 - Do not create tables yet — open questions need answers.
 - Do not touch `fg_inspection.py` minting until table exists.
 - Do not touch POS UI until `stores` + `fg_units` exist.
+
+---
+
+# ADDENDUM — 2026-12-13 (Session 2)
+
+## POS delivery surfaces — THREE, all equivalent
+
+| Surface | What it is | When to use |
+|---|---|---|
+| **PWA (pos.html)** | Browser-based, installable, offline-first | Tablet at counter, Chromebook, quick deployment |
+| **Android app** | Native app (Capacitor or React Native), wraps the same PWA/JS, adds hardware access | Store with Android POS terminals, Bluetooth printer, UPI intent |
+| **Desktop wrapper** | Electron or Tauri around the same web UI | High-volume store, legacy Windows POS terminals |
+
+**All three talk to the same `/api/*` backend.** Same code core, different shell.
+
+---
+
+## Offline-first architecture (PWA)
+
+**Why:** Ginesys parity requires billing to continue when internet drops. Cloud POS claims "offline fallback support". POSNext (open-source ERPNext POS) is the reference implementation.
+
+**Mechanism:**
+1. **Service Worker** caches the POS app shell (HTML/JS/CSS) on first load → app opens offline.
+2. **IndexedDB** stores:
+   - SKU catalog (design, colour, size, price, tax)
+   - `fg_units` snapshot (barcode → SKU → status)
+   - Pending invoice queue
+3. **Offline sale** → written to IndexedDB queue with `offline_id` (client-generated UUID).
+4. **On reconnect** → sync worker pushes queued invoices to `POST /api/pos/sync`.
+5. **Server deduplication** → `offline_id` unique constraint prevents double-posting.
+6. **Response** → server returns real `pos_order_id`; client marks queue entry synced.
+
+**Constraint:** HTTPS required for Service Worker. Cloudflare tunnel already provides this.
+
+---
+
+## Android POS app
+
+**Why:** Ginesys has Desktop POS and Mobile POS (Android). You need the same for stores that use Android terminals (Sunmi, iMin, etc.).
+
+**Stack recommendation:** **Capacitor** — wraps the same `pos.html` + JS into an Android app. Minimal rewrite, native access to:
+- Bluetooth thermal printers
+- USB OTG printers
+- Camera barcode scanner (fallback to hardware)
+- UPI intent (launch GPay/PhonePe/Paytm with amount pre-filled)
+- Local SQLite mirror of IndexedDB (survives app restarts)
+
+**Alternative:** React Native — full native, but doubles the codebase. **Capacitor wins** because it reuses your existing `pos.html`.
+
+---
+
+## Indian payment channels
+
+POS must accept all major Indian tender types:
+
+| Method | Implementation |
+|---|---|
+| **Cash** | Manual entry, change calculation, shift cash reconciliation |
+| **Card (debit/credit)** | Physical EDC terminal (external) OR online card if terminal API present. Log `payment_method='CARD'`, `ref_no` optional |
+| **UPI (GPay/PhonePe/Paytm/BHIM)** | Two modes: (a) **Static QR** printed at counter — customer pays, cashier confirms manually; (b) **Dynamic UPI intent** — Android app launches UPI app with amount pre-filled, returns transaction ref |
+| **Wallet** | Paytm wallet, PhonePe wallet — same as UPI intent |
+| **Gift voucher** | `payment_method='GIFT_VOUCHER'`, validate code server-side |
+| **Credit (khata)** | For known customers — deferred payment, ledger entry |
+| **Split tender** | Multiple payment methods per order (e.g. ₹500 cash + ₹1500 card) |
+| **EMI** | Card EMI or Bajaj Finserv — logged as `payment_method='EMI'`, deferred settlement |
+
+**India-specific must-haves:**
+- **GST-compliant invoice** with GSTIN, HSN, tax breakup (CGST/SGST/IGST), invoice number format
+- **E-invoice IRN generation** (mandatory for turnover > ₹5 Cr) — push to IRP via GSP (ClearTax, Masters India, or direct NIC API)
+- **E-way bill** for inter-state movement > ₹50,000 (future — for dispatch, not POS)
+
+---
+
+## Bill printing hardware compatibility
+
+POS must print to whichever printer the store has:
+
+| Printer type | Connection | Protocol | Notes |
+|---|---|---|---|
+| **Thermal 58mm** | USB, Bluetooth, Network | ESC/POS | Most common Indian POS printer (Epson TM-T82, TVS RP-3160) |
+| **Thermal 80mm** | USB, Bluetooth, Network | ESC/POS | Larger invoice, standard for GST bills |
+| **A4 laser/inkjet** | USB, Network | System print driver | Full-page invoice with logo, GST details |
+| **Label printer** | USB, Bluetooth | ZPL (Zebra), TSPL (TSC) | Barcode labels for FG units |
+| **Android POS built-in** | Internal | Vendor SDK | Sunmi, iMin, Telpo have built-in 58mm printers |
+
+**Implementation strategy:**
+
+| Surface | Printing method |
+|---|---|
+| **PWA (browser)** | `window.print()` for A4; ESC/POS via WebUSB (thermal); Bluetooth via Web Bluetooth API |
+| **Android app** | Native ESC/POS SDK (Capacitor plugin); Bluetooth; USB OTG |
+| **Desktop** | `window.print()`; raw ESC/POS via local print server |
+
+**Recommendation:**
+- **Phase 1 (PWA):** A4 via `window.print()` — works everywhere, no driver install
+- **Phase 2 (Android):** ESC/POS via Capacitor plugin — thermal 58/80mm
+- **Phase 3:** WebUSB / Bluetooth for PWA thermal printing (limited browser support, but viable on Chrome/Edge)
+
+---
+
+## Ginesys feature-parity checklist (POS)
+
+| Ginesys capability | ONNerp v1 | ONNerp v2 |
+|---|---|---|
+| Barcode scan at checkout | ✅ | |
+| Offline billing | ✅ | |
+| GST invoice | ✅ | |
+| Returns/exchanges | ✅ | |
+| Multi-tender payments | ✅ | |
+| UPI intent | ✅ (Android) | ✅ (PWA QR) |
+| Card via EDC | ✅ (log ref) | |
+| Promotions engine (Buy X Get Y, tiered) | ❌ | ✅ |
+| Gift vouchers | ❌ | ✅ |
+| Store petty expenses | ❌ | ✅ |
+| Shift open/close + cash recon | ✅ | |
+| E-invoice IRN | ❌ | ✅ |
+| Android native app | ✅ | |
+| Thermal printer (Android) | ✅ | |
+| Thermal printer (PWA) | ❌ | ✅ |
+| Multi-store, multi-counter | ✅ | |
+| Real-time stock sync | ✅ | |
+
+---
+
+## Grand scheme update — 5 layers (was 4)
+
+| Layer | What | Stack |
+|---|---|---|
+| **1. Frontend (ERP UI)** | `index.html` + `app.js` | Static HTML/JS, served by FastAPI |
+| **1b. Frontend (POS)** | `pos.html` (PWA + Android) | Static + Service Worker + Capacitor |
+| **2. Additional logic** | FastAPI + Postgres | Workflow, auth, multi-tenant |
+| **3. Tally compatibility** | `app/tally/` | XML exporters |
+| **4. ERPNext** | v15 Docker | Money/stock truth |
+
+Layer 1 and 1b share the same `/api/*` backend. POS is a different UI shell, not a different backend.
+
+---
+
+## Updated milestone order
+
+**X → Z → Y → Y2**
+1. **X: Foundation** — `stores`, `fg_units`, minting, barcode generator, label print
+2. **Z: Multi-store** — `stock_transfers`, scan-in/scan-out
+3. **Y: POS v1** — `pos_orders`, PWA, offline queue, GST invoice, thermal print (Android)
+4. **Y2: POS v2** — promotions, gift vouchers, e-invoice IRN, WebUSB thermal on PWA
+
+---
+
+## Added open questions (from addendum)
+
+7. **Android build toolchain** — Capacitor (recommended) or React Native?
+8. **ESC/POS library** — `python-escpos` (server-side render) or native (Android SDK)?
+9. **UPI dynamic intent** — direct UPI deep-link (`upi://pay?...`) or payment gateway?
+10. **E-invoice IRN** — in v1 or v2? Depends on your turnover.
+11. **Card EDC integration** — physical terminal (no integration) or Pinelabs/Razorpay API?

@@ -539,3 +539,87 @@ unachievable with login in the mix; superseded by Option A.
 - `saveUser` still has a shadowed dead copy in `index.html` (harmless, M4-B cleanup).
 
 **REMINDER TO AI:** All replies start with ERP. One command at a time. Check before editing.
+
+---
+
+## Addendum — 2026-12-13 (Session 2)
+
+### Grand scheme — 5 layers
+| Layer | What | Stack |
+|---|---|---|
+| **1. ERP frontend** | `index.html` + `app.js` | Static HTML/JS, served by FastAPI |
+| **1b. POS frontend** | `pos.html` — PWA + Android | Static + Service Worker + Capacitor |
+| **2. Additional logic** | FastAPI + Postgres `onnerp` | Workflow, auth, multi-tenant |
+| **3. Tally compatibility** | `app/tally/` | XML exporters |
+| **4. ERPNext v15** | Docker | Money/stock truth |
+
+Layers 1 and 1b share the same `/api/*` backend. POS is a separate UI shell, not a separate backend.
+
+### Multi-store model (LOCKED)
+- One tenant → **unlimited stores**.
+- Store types: `WAREHOUSE | GODOWN | RETAIL_STORE | POS`.
+- Retail store = POS outlet. Store receives stock via **Stock Transfer Request** (not a supplier PO).
+- Tenant buys FG from external **FG_SUPPLIER** via **Outward Purchase Order** — separate flow.
+- Party types in `master_data.category`: `BUYER`, `RM_SUPPLIER`, `FG_SUPPLIER`, `RETAIL_STORE`.
+
+### Barcode model (LOCKED)
+- **One barcode per physical FG unit.** Used for POS sale, traceability, transfers, returns.
+- Minted **once** at stock build at **tenant level** (FG Inspection PASS, or Outward PO GRN).
+- **Never minted at store.**
+- Recommended symbology: **QR** (mobile camera + hardware scanner both work).
+- Recommended format: `ONN-{business_short}-{seq}`, per-business sequence.
+
+### Anti-leak / segregation (LOCKED)
+Three levels:
+1. Tenant → Tenant: `business_id` on every table (already enforced).
+2. Store → Store within tenant: `users.store_id` (nullable). NULL = tenant admin, non-null = store-scoped.
+3. Godown → Godown: same as store-to-store.
+
+### POS parity with Ginesys
+Functional target: identical to Ginesys POS on features + output. Runs on ERPNext backbone.
+- Offline-first PWA (IndexedDB + Service Worker + `offline_id` dedup). Reference: POSNext.
+- Android app via Capacitor (wraps same `pos.html`).
+- Indian payments: cash, card EDC, UPI intent, wallet, gift voucher, credit, split tender, EMI.
+- GST invoice + e-invoice IRN (turnover-dependent).
+- Printer compatibility: thermal 58/80mm ESC/POS, A4 laser, label printers (ZPL/TSPL), Android built-in.
+
+Full POS design: see **`BARCODE_POS_PLAN.md`**.
+
+### New milestone order
+**X → Z → Y → Y2**
+1. **X: Foundation** — `stores`, `fg_units`, minting hook, barcode gen, label print UI.
+2. **Z: Multi-store** — `stock_transfers`, scan-in/scan-out.
+3. **Y: POS v1** — `pos_orders`, PWA, offline queue, GST invoice, Android thermal print.
+4. **Y2: POS v2** — promotions, gift vouchers, e-invoice IRN, WebUSB thermal.
+
+### New tables planned (not yet created)
+- `stores` — id, business_id, name, type (WAREHOUSE/GODOWN/RETAIL_STORE/POS)
+- `fg_units` — barcode (unique), business_id, store_id (nullable), master_fg_id, source, status, minted_at
+- `stock_transfers` — barcode, from_store_id, to_store_id, status, scanned_out_at/by, scanned_in_at/by
+- `pos_orders` — store_id, cashier_id, total, paid, payment_method, status
+- `pos_order_lines` — pos_order_id, barcode, sku_id, unit_price
+- `users.store_id` — new nullable column
+
+### Verified state (2026-12-13)
+- FastAPI import OK; `/health` OK
+- All `/api/*` routes 200 (9 stage endpoints verified)
+- `GET /api/businesses` + `/api/users` → 403 for tenant admin (correct behavior — platform-only)
+- 3 businesses, 3 users, 2 buyers, 2 suppliers, 3 buyer orders, 0 inventory
+- Git synced: latest commit before this addendum
+
+### Open questions blocking implementation
+1. Barcode symbology — **QR recommended**
+2. Barcode format — **short `ONN-{short}-{seq}` recommended**
+3. Sequence scope — **per business recommended**
+4. Direct-sell minting screen — **new "Direct Stock Intake" recommended**
+5. Stores created via admin add-store form — **confirm**
+6. Stock transfer approval — **tenant admin only recommended**
+7. Android toolchain — **Capacitor recommended**
+8. ESC/POS library — **native (Android SDK) for thermal; `python-escpos` for server-side**
+9. UPI intent — **direct `upi://pay?...` deep-link recommended**
+10. E-invoice IRN — v1 or v2 — **turnover-dependent**
+11. Card EDC — **physical terminal log only in v1; Pinelabs/Razorpay API in v2**
+
+### Next session — first command
+```bash
+cd ~/ONNerp && docker compose ps --format "table {{.Name}}\t{{.Status}}" && git log --oneline -3 && head -60 BARCODE_POS_PLAN.md && head -60 HANDOVER.md
