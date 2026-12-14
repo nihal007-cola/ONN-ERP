@@ -378,19 +378,7 @@ details.nav-accordion .nav-subitems .nav-item {
                     </div>
                 </details>
 
-                <!-- Admin Links -->
-                <div id="adminPanelSection" style="display: none;">
-                    <div class="nav-group-label">Admin</div>
-                    <div class="nav-item" onclick="openAddBusinessModal()">
-                        <i class="fas fa-building"></i>
-                        <span>Add Business</span>
-                    </div>
-                    <div class="nav-item" onclick="openAddUserModal()">
-                        <i class="fas fa-user-plus"></i>
-                        <span>Add User</span>
-                    </div>
-                </div>
-                                    </nav>
+                </nav>
 
             <div class="panel-footer">
                 <button onclick="logout()" style="background:none; border:none; color: var(--danger); cursor:pointer; display:flex; align-items:center; gap:4px;">
@@ -2064,7 +2052,7 @@ details.nav-accordion .nav-subitems .nav-item {
 
     <!-- Scripts -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-    <script src="/static/js/app.js?v=46"></script>
+    <script src="/static/js/app.js?v=47"></script>
     <script>
         function logout() {
             localStorage.removeItem("access_token");

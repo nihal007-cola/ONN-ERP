@@ -5940,7 +5940,7 @@ document.addEventListener('DOMContentLoaded', function() {
             } else if (module === 'PLATFORM_USERS') {
                 refreshUsers();
             } else if (module === 'REPORTS') {
-                loadReports();
+                loadReports(); refreshDashboard();
             }
 
             // Sync the mobile topbar title with the chosen module.
@@ -7790,4 +7790,72 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     });
+});
+
+// ==============================================================
+// TENANT DASHBOARD + ROLE VISIBILITY
+// ==============================================================
+async function refreshDashboard() {
+    try {
+        const r = await fetch('/api/utils/dashboard/summary', {
+            headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') }
+        });
+        if (!r.ok) throw new Error('Failed to load dashboard');
+        const data = await r.json();
+
+        const rsEl = document.getElementById('dashRetailStores');
+        if (rsEl) rsEl.textContent = data.retail_stores_count || 0;
+        const guEl = document.getElementById('dashGodownUnits');
+        if (guEl) guEl.textContent = data.master_godown_units || 0;
+
+        const tb = document.getElementById('dashStoreStockBody');
+        if (tb) {
+            if (data.store_stock && data.store_stock.length) {
+                tb.innerHTML = data.store_stock.map(s =>
+                    `<tr><td style="padding:8px;">${s.name}</td><td style="padding:8px;">${s.fg_units}</td></tr>`
+                ).join('');
+            } else {
+                tb.innerHTML = '<tr><td colspan="2" style="padding:12px;text-align:center;color:var(--text-muted);">No retail stores found.</td></tr>';
+            }
+        }
+    } catch (e) {
+        console.error('Dashboard load error:', e);
+    }
+}
+
+window.refreshDashboard = refreshDashboard;
+
+function applyRoleVisibility() {
+    try {
+        const token = localStorage.getItem('access_token') || '';
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        const role = (payload.role || '').toLowerCase();
+        const isAdmin = role === 'admin' || role === 'platform_admin';
+
+        const adminOpts = document.getElementById('dashAdminOptions');
+        if (adminOpts) adminOpts.style.display = isAdmin ? '' : 'none';
+
+        if (isAdmin) return;
+
+        const allowed = {
+            manufacturing: ['Manufacturing', 'Master Data'],
+            retail: ['Retail (POS)', 'Master Data'],
+            hr: ['Human Resources', 'Master Data'],
+            accounts: ['Tally Bridge', 'Master Data'],
+        };
+        const allowList = allowed[role] || ['Master Data'];
+        document.querySelectorAll('details.nav-accordion').forEach(acc => {
+            const label = acc.querySelector('summary span')?.textContent?.trim() || '';
+            if (!allowList.includes(label)) acc.style.display = 'none';
+        });
+    } catch (e) {
+        console.warn('Role visibility error:', e);
+    }
+}
+
+window.applyRoleVisibility = applyRoleVisibility;
+
+document.addEventListener('DOMContentLoaded', () => {
+    applyRoleVisibility();
+    refreshDashboard();
 });

@@ -624,3 +624,53 @@ def add_rm_category(
 
     db.commit()
     return {"success": True, "message": f"Category '{cat}' added", "category": cat, "categories": cats}
+
+# ==============================================================
+# TENANT DASHBOARD SUMMARY
+# ==============================================================
+from ...models.master import Store, FGUnit
+from sqlalchemy import func, select
+
+@router.get("/dashboard/summary")
+def dashboard_summary(
+    db: Session = Depends(get_db),
+    business_id: str = Depends(current_business_id),
+):
+    # Retail stores
+    stores = db.query(Store).filter(
+        Store.business_id == business_id,
+        Store.type == "RETAIL",
+        Store.is_active == True
+    ).all()
+
+    # FG stock per store
+    store_stock = []
+    for st in stores:
+        cnt = db.query(func.count(FGUnit.id)).filter(
+            FGUnit.business_id == business_id,
+            FGUnit.store_id == st.id,
+            FGUnit.status == "IN_STOCK"
+        ).scalar() or 0
+        store_stock.append({
+            "store_id": st.id,
+            "name": st.name,
+            "fg_units": cnt
+        })
+
+    # Master godown (store_id IS NULL or WAREHOUSE/GODOWN types)
+    godown_ids = [g.id for g in db.query(Store).filter(
+        Store.business_id == business_id,
+        Store.type.in_(["WAREHOUSE", "GODOWN"])
+    ).all()]
+
+    godown_units = db.query(func.count(FGUnit.id)).filter(
+        FGUnit.business_id == business_id,
+        FGUnit.status == "IN_STOCK",
+        (FGUnit.store_id.is_(None) | FGUnit.store_id.in_(godown_ids))
+    ).scalar() or 0
+
+    return {
+        "retail_stores_count": len(stores),
+        "store_stock": store_stock,
+        "master_godown_units": godown_units
+    }
