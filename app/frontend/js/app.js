@@ -319,7 +319,7 @@ window.openAddRMItemModal = openAddRMItemModal;
 async function loadRMCategories() {
     let categories = ['FABRIC', 'TRIM', 'PACKAGING', 'OTHER'];
     try {
-        const r = await fetch('/utils/categories', {
+        const r = await fetch('/api/utils/categories', {
             headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') }
         });
         if (r.ok) {
@@ -349,7 +349,7 @@ async function _addCategoryToBackend(newCategoryName) {
     const catName = (newCategoryName || '').trim().toUpperCase();
     if (!catName) return null;
     try {
-        const r = await fetch('/utils/categories', {
+        const r = await fetch('/api/utils/categories', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -373,7 +373,7 @@ async function _addCategoryToBackend(newCategoryName) {
 window.loadRMCategories = loadRMCategories;
 
 const API = {
-    baseUrl: '',
+    baseUrl: '/api',
 
     async call(endpoint, method = 'GET', data = null) {
         const url = `${this.baseUrl}${endpoint}`;
@@ -735,7 +735,7 @@ function setupBOMAutocomplete() {
         itemDatalist = document.createElement('datalist');
         itemDatalist.id = 'itemDatalist';
         document.body.appendChild(itemDatalist);
-        fetch('/master/inventory/', {
+        fetch('/api/master/inventory/', {
             headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') }
         })
         .then(response => response.json())
@@ -758,7 +758,7 @@ function setupBOMAutocomplete() {
         supplierDatalist = document.createElement('datalist');
         supplierDatalist.id = 'supplierDatalist';
         document.body.appendChild(supplierDatalist);
-        fetch('/master/suppliers', {
+        fetch('/api/master/suppliers', {
             headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') }
         })
         .then(response => response.json())
@@ -796,7 +796,7 @@ function autoFillBOMItem(input) {
     const row = input.closest('tr');
     if (!row) return;
 
-    fetch('/master/inventory/', {
+    fetch('/api/master/inventory/', {
         headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') }
     })
     .then(response => response.json())
@@ -894,7 +894,7 @@ async function loadBuyerDetails() {
         return;
     }
     try {
-        const response = await fetch('/master/buyers', {
+        const response = await fetch('/api/master/buyers', {
             headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') }
         });
         const buyers = await response.json();
@@ -1281,7 +1281,7 @@ function printOrder(orderId) {
 function editBuyerOrder(orderId) {
     showToast('Loading order ' + orderId + '...', 'info');
 
-    fetch('/master/buyers', {
+    fetch('/api/master/buyers', {
         headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') }
     })
     .then(res => res.json())
@@ -1335,7 +1335,7 @@ function loadEditBuyerDetails() {
         document.getElementById('editBuyerGST').value = '';
         return;
     }
-    fetch('/master/buyers', {
+    fetch('/api/master/buyers', {
         headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') }
     })
     .then(res => res.json())
@@ -1479,7 +1479,7 @@ function saveEditOrder() {
     btn.disabled = true;
     btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Updating...';
 
-    fetch('/buyer-order/update', {
+    fetch('/api/buyer-order/update', {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
@@ -1634,14 +1634,14 @@ async function openBOMModalForOrder(orderId) {
 
 function editBOMModal(orderId) {
     showToast('Loading BOM for ' + orderId + '...', 'info');
-    fetch('/bom/order/' + orderId, {
+    fetch('/api/bom/order/' + orderId, {
         headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') }
     })
     .then(response => response.json())
     .then(data => {
         if (data.success && data.fgs) {
             ERP_STATE.bomOrderId = orderId;
-            return fetch('/buyer-order/grid/' + orderId, {
+            return fetch('/api/buyer-order/grid/' + orderId, {
                 headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') }
             })
             .then(res => res.json())
@@ -1973,7 +1973,7 @@ async function saveBOMAssignment() {
     }
 
     try {
-        const response = await fetch('/bom/save-order', {
+        const response = await fetch('/api/bom/save-order', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -2006,7 +2006,7 @@ async function submitBOMForApproval(orderId) {
     if (!(await askConfirm({ title: 'Submit BOM for approval', message: `Submit BOM for ${orderId} for approval?\nThis will move the order to Costing Approval stage.`, confirmLabel: 'Submit' }))) return;
     showToast('Submitting for approval...', 'info');
     try {
-        const response = await fetch('/bom/submit-approval', {
+        const response = await fetch('/api/bom/submit-approval', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -2107,7 +2107,7 @@ async function confirmProcessRMOrder() {
 
     showToast('Processing...', 'info');
     try {
-        const response = await fetch('/rm-order/process', {
+        const response = await fetch('/api/rm-order/process', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -4969,7 +4969,7 @@ async function refreshMasterParty() {
     getUserRole();
     showToast('Loading parties...', 'info');
     try {
-        const response = await fetch('/master/all', {
+        const response = await fetch('/api/master/all', {
             headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') }
         });
         if (!response.ok) throw new Error('Failed to load parties');
@@ -5444,7 +5444,7 @@ async function addNewUOM(selectId) {
     const uom = newUom.trim().toUpperCase();
     showToast('Adding UOM...', 'info');
     try {
-        const response = await fetch('/utils/uoms', {
+        const response = await fetch('/api/utils/uoms', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -5466,7 +5466,7 @@ async function addNewUOM(selectId) {
 
 async function refreshSupplierDatalists() {
     try {
-        var response = await fetch('/master/suppliers', {
+        var response = await fetch('/api/master/suppliers', {
             headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') }
         });
         var suppliers = await response.json();
@@ -5488,7 +5488,7 @@ async function refreshSupplierDatalists() {
 
 async function refreshUOMDropdowns() {
     try {
-        const response = await fetch('/utils/uoms', {
+        const response = await fetch('/api/utils/uoms', {
             headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') }
         });
         const uoms = await response.json();
@@ -5649,7 +5649,7 @@ async function cancelGRNOrder() {
 async function cancelBOM(buyerOrderId) {
     if (!(await askConfirm({ title: 'Cancel BOM', message: `Are you sure you want to CANCEL the BOM for order ${buyerOrderId}?\nThis will move the order back to Buyer Orders.`, confirmLabel: 'Cancel BOM', danger: true }))) return;
     showToast('Cancelling BOM...', 'info');
-    fetch('/bom/cancel', {
+    fetch('/api/bom/cancel', {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
@@ -7777,3 +7777,17 @@ window.validateSupplierInput = validateSupplierInput;
 })();
 
 
+
+// Single-open accordion behavior for sidebar stages
+document.addEventListener('DOMContentLoaded', () => {
+    const accordions = document.querySelectorAll('details.nav-accordion');
+    accordions.forEach(acc => {
+        acc.addEventListener('toggle', () => {
+            if (acc.open) {
+                accordions.forEach(other => {
+                    if (other !== acc && other.open) other.open = false;
+                });
+            }
+        });
+    });
+});
