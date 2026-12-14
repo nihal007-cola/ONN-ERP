@@ -1,0 +1,234 @@
+# ONNerp — Master Handover & Grand Scheme
+
+**Last Updated:** 2026-12-14
+**Repo:** `git@github.com:nihal007-cola/ONN-ERP.git` (branch `main`)
+**Local Root:** `~/ONNerp/`
+**Host:** `penguin` (Linux Chromebook, Docker + Cloudflare Tunnel)
+**Public Domain:** `https://onnerp.officesofnawnitnihal.com`
+
+---
+
+## 1. THE ULTIMATE GOAL
+ONNerp is a **multi-tenant apparel manufacturing + retail ERP**:
+- **Core Engine:** ERPNext v15 (unmodified, Docker) = accounting & stock truth.
+- **Custom Layer:** FastAPI + Postgres + static HTML/JS = workflow, auth, multi-tenancy, tally bridge, POS.
+- **Target Parity:** POS must match/exceed **Ginesys** (offline billing, barcode scanning, GST invoices, multi-store, transfers, returns, Indian payments, thermal printers).
+- **Hosted from Chromebook** via Cloudflare tunnel.
+
+---
+
+## 2. GRAND ARCHITECTURE — 5 DOMAINS + 4+1 LAYERS
+
+### 2.1 The 5 Functional Domains (Sidebar & Ownership)
+1. **Manufacturing** — 10-stage workflow (`Buyer Order → BOM → Costing Approval → RM Purchase → RM Inspection → Mfg GRN → Issue RM → Internal FG → FG Inspection → FG Inventory`). Output: FG units minted at tenant level.
+2. **Purchase (FG)** — Vendor PO to `FG_SUPPLIER` → Purchase GRN. Output: FG units minted at tenant level.
+3. **Retail (POS)** — Stock Transfer Request → Store GRN → POS Billing → Returns. Standalone per-store POS app (PWA + Android) built for Ginesys parity.
+4. **Human Resources** — Payroll, attendance (deferred to V2).
+5. **Tally Bridge** — Financial event export to Tally Prime (XML).
+*Plus **Master Data**: Party (`BUYER`, `RM_SUPPLIER`, `FG_SUPPLIER`, `RETAIL_STORE`), RM Inventory, FG Templates, FG Inventory.*
+
+### 2.2 The Layers
+| Layer | Component | Tech / Location |
+|---|---|---|
+| **1. ERP Frontend** | `index.html`, `js/app.js`, `css/style.css` | Static, served by FastAPI (`/app/frontend`) |
+| **1b. POS Frontend** | `pos.html` (PWA + Android Capacitor) | Offline-first (IndexedDB + Service Worker + `offline_id` dedup) |
+| **2. Additional Logic** | FastAPI + Postgres `onnerp` | Workflow, auth, multi-tenant, barcode minting, POS logic |
+| **3. Tally Compatibility** | `app/tally/` (empty — Phase 3) | XML voucher exporters |
+| **4. ERPNext Engine** | `frappe/erpnext:v15` in Docker | Accounting, stock valuation, GST ledger, e-invoice |
+
+### 2.3 Current Stack & Containers (`compose.yml`)
+- **App stack:** `onnerp-app-db` (Postgres 16), `onnerp-app-redis`, `onnerp-app-backend` (port `8020→8000`), static frontend served by backend (`app-frontend` Node container disabled).
+- **ERPNext stack:** `onnerp-erpnext-db` (MariaDB 10.6), `onnerp-erpnext-redis`, `onnerp-erpnext-backend`, `onnerp-erpnext-frontend` (internal `:8080`). **Note: ERPNext site not yet created (`bench new-site` pending).**
+- **Ops stack:** `onnerp-dashboard` (`:9002`), `onnerp-cloudflared` (tunnel config in `app/ops/config/cloudflared.yml`).
+- **Folder structure (strict 2-folder root):**
+  - `~/ONNerp/app/` → everything we build (`backend/`, `frontend/`, `ops/{dashboard,config,scripts,backups}`, `tally/`).
+  - `~/ONNerp/erpnext/` → upstream ERPNext (`src/` gitignored).
+  - Root: `compose.yml`, `.env`, `ONNerp_MASTER_HANDOVER.md`.
+
+---
+
+## 3. AUTH & RBAC (LOCKED)
+
+### 3.1 Multi-Tenant Invariant
+- **No user exists without a tenant.** Every user belongs to a `business_id`.
+- Platform Super Admin operates via tenant `BIZ-SYS-001` (slug `platform-admin`).
+- **Tenant → Store isolation (anti-leak):**
+  1. Tenant ↔ Tenant: `business_id` on every table.
+  2. Store ↔ Store within tenant: `users.store_id` (NULL = tenant admin, non-null = store cashier/manager).
+  3. Godown ↔ Godown: same as store.
+
+### 3.2 Roles (`users.role`)
+- `admin` (Tenant Admin) — sees all domains + Admin onboarding buttons on Dashboard.
+- `manufacturing` — sees Manufacturing + Master Data only.
+- `retail` / `cashier` — sees Retail (POS) + Master Data only; scoped to `users.store_id`.
+- `hr` — sees Human Resources only.
+- `accounts` — sees Tally Bridge only.
+- Platform Superadmin (`BIZ-SYS-001` / `platform-admin` slug) — owns tenant & user onboarding.
+
+### 3.3 Onboarding Rule
+- Platform Super Admin does **all** tenant onboarding, user onboarding, approvals.
+- Tenant Admin can only **request** new stores/users (buttons on Tenant Dashboard).
+
+### 3.4 Current Seeded Users (dev)
+| Email | Password | Business Slug | Role |
+|---|---|---|---|
+| `nawnitnihal@gmail.com` | `admin123` | `platform-admin` | Platform Admin (`BIZ-SYS-001`) |
+| `admin@onnerp.com` | `admin123` | `onn` | Tenant Admin (`BIZ-ONN-001`) |
+| `nihalnawnit@gmail.com` | `admin123` | `sheriff-menswear` | manager (`BIZ-SM-791`) |
+
+---
+
+## 4. BARCODE & QR DESIGN (LOCKED)
+
+### 4.1 One Barcode Per Physical FG Unit
+- **Minted ONCE at stock build at tenant level** — either FG Inspection PASS (`source='PRODUCTION'`) or Purchase GRN (`source='PURCHASE'`).
+- **Never minted at store.** Stores only receive, hold, transfer, sell.
+- Same barcode used for: POS scan-out (sale), traceability (buyer order/stage/inspection), returns, stock transfers (scan-out source / scan-in destination).
+
+### 4.2 Identifiers
+- `barcode_id`: human-readable sequential `ONN-{short_biz}-{seq:06d}` (per-business `SequenceCounter`, e.g. `ONN-1-000317`).
+- `scan_token`: opaque 16-char hex (`secrets.token_hex(8)`, 64-bit) stored in DB, unrelated to `barcode_id`, revocable.
+- **QR payload = `https://onnerp.officesofnawnitnihal.com/s/{scan_token}`** (configured via `.env` `SCAN_BASE_URL`).
+
+### 4.3 Dual Scan Path
+- **Generic phone QR reader** → hits public `GET /s/{token}` → **rate-limited branded landing page** (`OfficesONN` animated GIF + "Get ONNerp. Connect with our admin."). Never confirms token validity or leaks data.
+- **ONNerp app / hardware scanner** → extracts token → `GET /api/fg-unit/scan-by-token/{token}` (JWT required) → returns full unit record.
+
+### 4.4 Printing & Exports
+- Print Labels UI: pick batch by SKU/order/date → preview → print.
+- Export formats: **PDF** (A4/label sheet), **ZPL** (Zebra raw), **CSV** (Dymo/Brother/Excel).
+
+---
+
+## 5. POS — GINESYS PARITY PLAN
+
+### 5.1 POS 10 Operational Stages (Ginesys mapped)
+1. **Session Open** (cash float, cashier shift)
+2. **Stock Receipt (Store GRN)** — scan-in from `stock_transfers` (`IN_TRANSIT → IN_STOCK` at store)
+3. **Stock Audit / Cycle Count**
+4. **Cart Creation (Scan)** — resolve SKU/price, add/remove, customer tag
+5. **Discount / Promotion Apply** (manual v1; engine v2)
+6. **Payment Collection** — multi-tender: Cash, Card EDC, UPI intent, Wallet, Gift Voucher, Credit, Split, EMI
+7. **Invoice Generation (GST)** — CGST/SGST/IGST, HSN, invoice numbering (v2: e-invoice IRN)
+8. **Bill Print / Share** — thermal 58/80mm ESC/POS, A4, SMS/WhatsApp
+9. **Return / Exchange** — scan bill/barcode → credit note/exchange → flip `FGUnit.status`
+10. **Session Close** — cash reconciliation, shift summary, sync to HO
+
+### 5.2 Delivery Surfaces (All Share `/api/*`)
+- **PWA (`pos.html`)**: Service Worker caches shell; IndexedDB caches catalog/stock + queues offline invoices (`offline_id` UUID dedup on sync). HTTPS required (Cloudflare provides).
+- **Standalone Android app**: Capacitor wrapping same `pos.html`; native access to Bluetooth/USB thermal printers, camera scanner, UPI intent.
+- **Desktop wrapper**: Electron/Tauri (optional).
+
+### 5.3 Indian Payments & Hardware
+- **Payments:** Cash, Card EDC (log ref in v1), UPI (`upi://pay?...` deep-link), Wallets, Gift Voucher, Credit/Khata, Split tender, EMI. GST invoice + optional IRN in v2.
+- **Printers:** Thermal 58/80mm ESC/POS (USB/BT/Network), A4 laser, Label printers (ZPL/TSPL), Android built-in printer SDKs.
+
+### 5.4 POS Frontend Menu (Final)
+- **Retail (POS)**: Stock Transfer Request · Store GRN · POS Billing · Returns (+ Shift & Cash Management).
+
+---
+
+## 6. DATA MODEL & SCHEMA STATUS
+
+### 6.1 Postgres Tables (`onnerp` DB)
+**Original 22 legacy AWSOLMT models** (`models/core.py`, `master.py`, `workflow.py`, `state.py`):
+`Business`, `Settings`, `User`, `PasswordResetOTP`, `MasterData`, `MasterInventory`, `MasterFG`, `SequenceCounter`, `BuyerOrder`, `ActivityLedger`, `RMOrder`, `InspectionRecord`, `InternalFGOrder`, `CostingApproval`, `ShortfallTracking`, `FGInspectionRecord`, `DispatchRecord`, `InventorySnapshot`, `FGInventory`, `WorkflowState`, `StageTransition`, `WorkflowToken`.
+
+**New tables created this session (DB + ORM):**
+- **`stores`** (`Store`): `id` (e.g. `ST-COL-01`), `business_id`, `name`, `type` (`WAREHOUSE|GODOWN|RETAIL|POS`), `address`, `is_active`, `created_at`.
+- **`fg_units`** (`FGUnit`): `id`, `barcode_id` (unique), `scan_token` (unique), `business_id`, `store_id` (FK, nullable until transferred), `master_fg_id` (FK), `source` (`PRODUCTION|PURCHASE`), `buyer_order_id` (nullable), `status` (`IN_STOCK|IN_TRANSIT|SOLD|RETURNED`), `minted_at`.
+- **`users.store_id`**: nullable FK → `stores.id` (RBAC store scoping).
+
+**Planned tables (not yet created):**
+- `stock_transfers` (barcode, from_store_id, to_store_id, status, scanned_out/in timestamps & by)
+- `pos_orders` + `pos_order_lines`
+- `pos_sessions`, `pos_layaways` (v2), `fg_unit` optional `outward_po_id`
+
+### 6.2 Master Data Party Categories (`master_data.category`)
+`BUYER`, `RM_SUPPLIER`, `FG_SUPPLIER` (tenant buys FG), `RETAIL_STORE` (store as party).
+
+---
+
+## 7. NUMBERED ROADMAP & CURRENT STATUS
+
+### Phase / Milestone Tracker
+| # | Milestone | Status | Notes |
+|---|---|---|---|
+| **M0** | Baseline / diagnosis | ✅ Done | Legacy AWSOLMT + ONNerp scaffold reconciled |
+| **M1** | Delivery / Cloudflare tunnel | ✅ Done | `onnerp.officesofnawnitnihal.com` live |
+| **M2** | Resilience / Docker restart | ✅ Done | Healthchecks, auto-restart |
+| **M3** | ERPNext bridge scaffold | ✅ Done | Containers up; **site creation still pending** |
+| **M4-A** | Admin & Auth (multi-tenant, platform admin) | ✅ Done | 3 businesses/users seeded |
+| **M4-B** | 10-stage workflow UI | ✅ Done | All 6 missing screens verified (`/api/*` 200s) |
+| **M4-C** | 5-Domain Nav + Collapsible Sidebar + Tenant Dashboard + RBAC visibility | 🟡 **In progress / just built** | Sidebar fixed; Dashboard HTML replaced; **need cache-bust + verify** |
+| **M5** | Barcode + QR Foundation (Milestone X) | 🟡 **Started** | `stores`, `fg_units`, `users.store_id` created; `generate_barcode_and_token()` written; **minting hooks & QR endpoints pending** |
+| **M6** | Multi-Store Transfers | ⏳ Planned | `stock_transfers`, scan-in/out |
+| **M7** | POS v1 (Ginesys parity) | ⏳ Planned | `pos_orders`, PWA/offline, GST, Android thermal |
+| **M8** | ERPNext full integration + Tally Bridge | ⏳ Planned | GRN → Purchase Receipt, Issue RM/FG → Stock Entry, Tally XML |
+| **M9** | Billing (GST/Export) + POS v2 + HR/Payroll + MVP | ⏳ Planned | Promotions, gift vouchers, IRN, BOPIS |
+
+### Steps Completed This Session (Numbered)
+1. **Confirmed multi-store + POS model:** Tenant buys FG from `FG_SUPPLIER` via Outward PO; retail stores request stock via **Stock Transfer Request** (no vendor PO at store).
+2. **Locked barcode/QR design:** opaque `scan_token` in URL QR; branded landing page for generic scanners; authenticated API scan for ONNerp.
+3. **Locked Ginesys-parity POS spec:** offline-first PWA, Capacitor Android, Indian payments, thermal printing, 10 POS stages.
+4. **Locked RBAC:** 3+ roles, store scoping, platform admin onboarding-only rule.
+5. **DB changes:** Created `Store`, `FGUnit` models + `users.store_id` column; manually created `stores` and `fg_units` tables and altered `users` to fix SQLAlchemy FK ordering crash.
+6. **Barcode utility:** Created `app/backend/app/core/utils.py` with `generate_barcode_and_token()`.
+7. **Dashboard summary API:** Added `GET /api/utils/dashboard/summary` (retail store count, FG per store, master godown units).
+8. **Sidebar rebuilt to 5 domains:** Master Data, Manufacturing, Purchase (FG), Retail (POS), Human Resources, Tally Bridge — single-open accordion, restored `.badge-nav` counters.
+9. **Frontend `/api` prefix fix:** Updated `API.baseUrl = '/api'`, patched hardcoded `fetch('/...')` calls, bumped `app.js?v=47`.
+10. **Tenant Dashboard HTML injected:** Retail Stores KPI, Master Godown FG Units KPI, FG by Store table, Admin & Onboarding card (hidden from non-admins).
+
+---
+
+## 8. CURRENT UI / API STATE & KNOWN ISSUES
+- Backend is running healthy (`onnerp-app-backend` healthy, `onnerp-app-db` healthy).
+- Login works: `POST /api/auth/login` with `{email, password, business_slug}`.
+- **Known live issue to fix first next session:**
+  - After last HTML patch, `app.js` cache-buster needs bump (`v=48`) and Dashboard layout must be visually verified in browser (replaced inside `<main>` properly).
+  - Console still showed a couple 404s for `/master/inventory/` and `/approval/orders` — verify if due to old cached JS (`v=46`) or remaining unpatched `fetch` path.
+  - `FG Inventory` moved from Manufacturing to Master Data in sidebar; ensure `app.js` nav click handler routes `FG_INVENTORY` properly.
+- **ERPNext has NO site yet** (`bench new-site` not run; `.env` API key/secret not configured).
+
+---
+
+## 9. HOW TO RUN & SANITY COMMANDS
+```bash
+cd ~/ONNerp && docker compose up -d
+# Public: https://onnerp.officesofnawnitnihal.com/login
+# Local:  http://127.0.0.1:8020/login
+```
+**Health & login test:**
+```bash
+curl -s http://127.0.0.1:8020/health
+TOKEN=$(curl -s -X POST http://127.0.0.1:8020/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@onnerp.com","password":"admin123","business_slug":"onn"}' \
+  | python3 -c "import sys,json;print(json.load(sys.stdin)['access_token'])")
+curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8020/api/utils/dashboard/summary
+```
+
+---
+
+## 10. NEXT SESSION — FIRST 5 COMMANDS / PRIORITY ORDER
+1. Verify `module-REPORTS` Dashboard renders in `<main>` + bump cache-buster to `v=48` + fix remaining 404 fetches.
+2. **Complete Milestone X3/X4 (Barcode Minting):**
+   - Hook `fg_inspection.py` on PASS → create `fg_units` rows with `barcode_id` + `scan_token`.
+   - Hook `grn.py` (Purchase GRN) → mint `fg_units` (`source='PURCHASE'`).
+3. **QR + Landing + Scan API (X5–X7):**
+   - `GET /s/{token}` → branded landing HTML (`OfficesONN` GIF + "Get ONNerp...").
+   - `GET /api/fg-unit/scan-by-token/{token}` (JWT) → unit lookup.
+   - `GET /api/fg-unit/{barcode_id}/qr.png` + label PDF/ZPL export.
+4. **Create `stores` admin UI + assign `users.store_id`**, test role visibility (`manufacturing`, `retail`, `hr`, `accounts`).
+5. **Start ERPNext site creation** (`bench new-site`) and wire GRN → Purchase Receipt / Stock Entry.
+6. Commit all changes and push to `origin/main` after each verified step.
+
+---
+
+## 11. WARNINGS & INVARIANTS
+- **Never** create a user without `business_id`.
+- **Never** mint barcodes at store level — mint only at tenant stock build.
+- `docker compose down -v` wipes `app_pg_data` (must re-seed).
+- Keep `users.store_id = NULL` for tenant admins; non-null for store-scoped cashiers.
+- Frontend static served from `app/frontend`; bump `app.js?v=N` on every JS edit to beat Cloudflare cache.
+- One command per turn while working on terminal.

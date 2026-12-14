@@ -378,7 +378,19 @@ details.nav-accordion .nav-subitems .nav-item {
                     </div>
                 </details>
 
-                </nav>
+                <!-- Admin Links -->
+                <div id="adminPanelSection" style="display: none;">
+                    <div class="nav-group-label">Admin</div>
+                    <div class="nav-item" onclick="openAddBusinessModal()">
+                        <i class="fas fa-building"></i>
+                        <span>Add Business</span>
+                    </div>
+                    <div class="nav-item" onclick="openAddUserModal()">
+                        <i class="fas fa-user-plus"></i>
+                        <span>Add User</span>
+                    </div>
+                </div>
+                                    </nav>
 
             <div class="panel-footer">
                 <button onclick="logout()" style="background:none; border:none; color: var(--danger); cursor:pointer; display:flex; align-items:center; gap:4px;">
@@ -906,114 +918,41 @@ details.nav-accordion .nav-subitems .nav-item {
 
             <!-- ===================== REPORTS ===================== -->
             <div class="module-content" id="module-REPORTS">
-                <div class="content-header">
-                    <h2><i class="fas fa-chart-pie"></i> Reports Dashboard</h2>
-                    <div style="display:flex;gap:4px;flex-wrap:wrap;margin-left:auto;">
-                        <button class="btn btn-primary btn-sm" onclick="loadReports()"><i class="fas fa-sync"></i> Refresh All</button>
-                    </div>
-                </div>
-                <div class="report-tabs">
-                    <div class="report-tab active" data-report="buyer_status" onclick="switchReportTab('buyer_status')">Buyer Order Status</div>
-                    <div class="report-tab" data-report="rm_stock" onclick="switchReportTab('rm_stock')">RM Stock</div>
-                    <div class="report-tab" data-report="rm_ordered" onclick="switchReportTab('rm_ordered')">RM Ordered</div>
+                <div class="content-header" style="display:flex;justify-content:space-between;align-items:center;">
+                    <h2><i class="fas fa-chart-pie"></i> Tenant Dashboard</h2>
+                    <button class="btn btn-primary btn-sm" onclick="refreshDashboard()"><i class="fas fa-sync-alt"></i> Refresh</button>
                 </div>
 
-                <!-- Report: Buyer Order Status -->
-                <div id="report-buyer_status" class="report-container active">
-                    <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:14px;">
-                        <div class="stat-card"><span class="stat-label">Total Buyer Orders</span><strong class="stat-value" id="rptTotalBuyerOrders">0</strong></div>
-                        <div class="stat-card"><span class="stat-label">Buyer Order Qty</span><strong class="stat-value" id="rptBuyerOrderQty">0</strong></div>
-                        <div class="stat-card"><span class="stat-label">FG Inventory Qty</span><strong class="stat-value" style="color:var(--success);" id="rptFgInventoryQty">0</strong></div>
-                        <div class="stat-card"><span class="stat-label">Dispatched Qty</span><strong class="stat-value" style="color:var(--danger);" id="rptDispatchedQty">0</strong></div>
-                        <div class="stat-card"><span class="stat-label">Balance after Dispatch</span><strong class="stat-value" style="color:var(--warning);" id="rptBalanceAfterDispatch">0</strong></div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-bottom:20px;">
+                    <div style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:8px;padding:16px;">
+                        <div style="font-size:12px;color:var(--text-muted);">Retail Stores</div>
+                        <div id="dashRetailStores" style="font-size:28px;font-weight:700;color:var(--text-primary);margin-top:6px;">0</div>
                     </div>
-                    <div class="report-filters">
-                        <input type="text" id="filter-buyer-search" placeholder="Search buyer or order no…" onkeyup="filterReport('buyer_status')">
-                        <select id="filter-buyer-status" onchange="filterReport('buyer_status')">
-                            <option value="ALL">All Stages</option>
-                            <option value="BUYER_ORDER">Buyer Order</option>
-                            <option value="BOM">BOM</option>
-                            <option value="COSTING_APPROVAL">Costing Approval</option>
-                            <option value="RM_ORDER">RM Order</option>
-                            <option value="RM_INSPECTION">RM Inspection</option>
-                            <option value="GRN">GRN</option>
-                            <option value="INTERNAL_FG_ORDER">Internal FG Order</option>
-                            <option value="ISSUE_RM">Issue RM</option>
-                            <option value="FG_INSPECTION">FG Inspection</option>
-                            <option value="FG_INVENTORY">FG Inventory</option>
-                        </select>
-                        <button class="btn btn-success btn-sm" onclick="exportReportCSV('buyer_status')"><i class="fas fa-file-excel"></i> Export CSV</button>
-                        <button class="btn btn-primary btn-sm" onclick="printReport('buyer_status')"><i class="fas fa-print"></i> Print</button>
+                    <div style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:8px;padding:16px;">
+                        <div style="font-size:12px;color:var(--text-muted);">Master Godown FG Units</div>
+                        <div id="dashGodownUnits" style="font-size:28px;font-weight:700;color:var(--text-primary);margin-top:6px;">0</div>
                     </div>
-                    <div class="table-wrap" id="report-buyer_status-table">
-                        <table class="data-table">
-                            <thead>
-                                <tr>
-                                    <th>Buyer</th>
-                                    <th>Buyer Order No</th>
-                                    <th>Buyer Order Date</th>
-                                    <th>No of FG</th>
-                                    <th>Quantity</th>
-                                    <th>Status</th>
-                                    <th style="min-width:100px;">Print</th>
-                                </tr>
-                            </thead>
-                            <tbody id="report-buyer_status-body"><tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:24px;">Loading…</td></tr></tbody>
+                </div>
+
+                <div style="background:var(--bg-card);border:1px solid var(--border-color);border-radius:8px;margin-bottom:20px;">
+                    <div style="padding:12px 16px;border-bottom:1px solid var(--border-color);">
+                        <h3 style="margin:0;font-size:15px;"><i class="fas fa-store"></i> FG Inventory by Retail Store</h3>
+                    </div>
+                    <div style="padding:12px 16px;overflow-x:auto;">
+                        <table class="data-table" style="width:100%;border-collapse:collapse;">
+                            <thead><tr><th style="text-align:left;padding:8px;">Store</th><th style="text-align:left;padding:8px;">FG Units in Stock</th></tr></thead>
+                            <tbody id="dashStoreStockBody"><tr><td colspan="2" style="text-align:center;padding:12px;color:var(--text-muted);">Loading...</td></tr></tbody>
                         </table>
                     </div>
                 </div>
 
-                <!-- Report: RM Stock -->
-                <div id="report-rm_stock" class="report-container">
-                    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px;">
-                        <div class="stat-card"><span class="stat-label">Total Items</span><strong class="stat-value" id="rptRmStockTotalItems">0</strong></div>
-                        <div class="stat-card"><span class="stat-label">Total Stock Qty</span><strong class="stat-value" style="color:var(--success);" id="rptRmStockTotalQty">0</strong></div>
-                        <div class="stat-card"><span class="stat-label">Items Out of Stock</span><strong class="stat-value" style="color:var(--danger);" id="rptRmStockOutOfStock">0</strong></div>
-                        <div class="stat-card"><span class="stat-label">Items Low Stock (&lt; 10)</span><strong class="stat-value" style="color:var(--warning);" id="rptRmStockLowStock">0</strong></div>
+                <div id="dashAdminOptions" style="display:none;background:var(--bg-card);border:1px solid var(--border-color);border-radius:8px;">
+                    <div style="padding:12px 16px;border-bottom:1px solid var(--border-color);">
+                        <h3 style="margin:0;font-size:15px;"><i class="fas fa-user-shield"></i> Admin &amp; Onboarding</h3>
                     </div>
-                    <div class="report-filters">
-                        <input type="text" id="filter-stock-search" placeholder="Search…" onkeyup="filterReport('rm_stock')">
-                        <select id="filter-stock-status" onchange="filterReport('rm_stock')">
-                            <option value="ALL">All Stock</option>
-                            <option value="IN_STOCK">In Stock</option>
-                            <option value="OUT_OF_STOCK">Out of Stock</option>
-                            <option value="LOW_STOCK">Low Stock</option>
-                        </select>
-                        <button class="btn btn-success btn-sm" onclick="exportReportCSV('rm_stock')"><i class="fas fa-file-excel"></i> Export CSV</button>
-                        <button class="btn btn-primary btn-sm" onclick="printReport('rm_stock')"><i class="fas fa-print"></i> Print</button>
-                    </div>
-                    <div class="table-wrap" id="report-rm_stock-table">
-                        <table class="data-table">
-                            <thead><tr><th>FG Key</th><th>Item No</th><th>Item</th><th>Size</th><th>Color</th><th>Supplier</th><th>Rate</th><th>GRN</th><th>Issued</th><th>Stock</th><th>Required</th></tr></thead>
-                            <tbody id="report-rm_stock-body"><tr><td colspan="11" style="text-align:center;color:var(--text-muted);padding:24px;">Loading…</td></tr></tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <!-- Report: RM Ordered -->
-                <div id="report-rm_ordered" class="report-container">
-                    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px;">
-                        <div class="stat-card"><span class="stat-label">Total POs</span><strong class="stat-value" id="rptRmOrderedTotalPOs">0</strong></div>
-                        <div class="stat-card"><span class="stat-label">Total Ordered Qty</span><strong class="stat-value" id="rptRmOrderedTotalQty">0</strong></div>
-                        <div class="stat-card"><span class="stat-label">Total Amount</span><strong class="stat-value" style="color:var(--success);" id="rptRmOrderedTotalAmount">₹0</strong></div>
-                        <div class="stat-card"><span class="stat-label">Draft / Processed / Completed</span><strong class="stat-value" style="font-size:var(--fs-lg);" id="rptRmOrderedByStatus">0 / 0 / 0</strong></div>
-                    </div>
-                    <div class="report-filters">
-                        <input type="text" id="filter-ordered-search" placeholder="Search…" onkeyup="filterReport('rm_ordered')">
-                        <select id="filter-ordered-status" onchange="filterReport('rm_ordered')">
-                            <option value="ALL">All Status</option>
-                            <option value="DRAFT">Draft</option>
-                            <option value="PROCESSED">Processed</option>
-                            <option value="COMPLETED">Completed</option>
-                        </select>
-                        <button class="btn btn-success btn-sm" onclick="exportReportCSV('rm_ordered')"><i class="fas fa-file-excel"></i> Export CSV</button>
-                        <button class="btn btn-primary btn-sm" onclick="printReport('rm_ordered')"><i class="fas fa-print"></i> Print</button>
-                    </div>
-                    <div class="table-wrap" id="report-rm_ordered-table">
-                        <table class="data-table">
-                            <thead><tr><th>PO Token</th><th>Supplier</th><th>Order Date</th><th>FG Keys</th><th>Total Qty</th><th>Total Amount</th><th>Status</th></tr></thead>
-                            <tbody id="report-rm_ordered-body"><tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:24px;">Loading…</td></tr></tbody>
-                        </table>
+                    <div style="padding:12px 16px;display:flex;gap:10px;flex-wrap:wrap;">
+                        <button class="btn btn-outline" onclick="openAddBusinessModal()"><i class="fas fa-building"></i> Request / Add Business</button>
+                        <button class="btn btn-outline" onclick="openAddUserModal()"><i class="fas fa-user-plus"></i> Request / Add User</button>
                     </div>
                 </div>
             </div>
@@ -2052,7 +1991,7 @@ details.nav-accordion .nav-subitems .nav-item {
 
     <!-- Scripts -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-    <script src="/static/js/app.js?v=47"></script>
+    <script src="/static/js/app.js?v=46"></script>
     <script>
         function logout() {
             localStorage.removeItem("access_token");
