@@ -110,3 +110,33 @@ class SequenceCounter(Base):
 # ==============================================================
 # MODULE 20: PASSWORD RESET OTPs
 # ==============================================================
+
+# ==============================================================
+# MODULE 23: STORES (Retail, Godown, POS)
+# ==============================================================
+class Store(Base):
+    __tablename__ = "stores"
+    id = Column(String(50), primary_key=True) # e.g., "ST-KOL-01"
+    business_id = Column(String(50), index=True, nullable=False)
+    name = Column(String(200), nullable=False)
+    type = Column(String(20), nullable=False, default="RETAIL") # WAREHOUSE, GODOWN, RETAIL
+    address = Column(Text, nullable=True)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+# ==============================================================
+# MODULE 24: FG UNITS (Barcodes)
+# ==============================================================
+class FGUnit(Base):
+    __tablename__ = "fg_units"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    barcode_id = Column(String(64), unique=True, index=True, nullable=False) # ONN-1-000317
+    scan_token = Column(String(64), unique=True, index=True, nullable=False) # 7f3a9c2e
+    business_id = Column(String(50), index=True, nullable=False)
+    store_id = Column(String(50), ForeignKey("stores.id"), nullable=True) # NULL until transferred to store
+    master_fg_id = Column(String(50), ForeignKey("master_fg.id"), nullable=False)
+    
+    source = Column(String(20), nullable=False) # PRODUCTION or PURCHASE
+    buyer_order_id = Column(String(50), nullable=True) # if PRODUCTION
+    status = Column(String(20), default="IN_STOCK") # IN_STOCK, IN_TRANSIT, SOLD, RETURNED
+    minted_at = Column(DateTime, server_default=func.now())

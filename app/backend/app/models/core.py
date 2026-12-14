@@ -55,6 +55,7 @@ class User(Base):
     password_hash = Column(String(255), nullable=False)
     full_name = Column(String(255), nullable=True)
     role = Column(String(50), default="viewer")
+    store_id = Column(String(50), ForeignKey("stores.id"), nullable=True)
     is_active = Column(Boolean, default=True)
     reset_token = Column(String(255), nullable=True)
     reset_token_expiry = Column(DateTime, nullable=True)
