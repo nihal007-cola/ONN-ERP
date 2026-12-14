@@ -476,3 +476,18 @@ New tables + `users.store_id`:
 - Scanning QR with phone → branded landing
 - Scanning QR in ONNerp app → unit data
 - Printing labels produces QR + barcode text
+
+---
+
+# ADDENDUM #3 — 2026-12-14 (RBAC & Domains)
+
+## RBAC implementation
+- `users.role`: `admin` | `manufacturing` | `cashier`
+- `users.store_id`: `NULL` (tenant-wide) or `ST-...` (store-scoped)
+- Frontend hides/shows menus based on decoded JWT role.
+- Backend enforces data isolation via `store_id` in JWT; ignores any query params that try to bypass store scope.
+
+## Domain separation
+- **Manufacturing Menu:** Buyer Order, BOM, RM Order, RM Inspection, GRN, Issue RM, Internal FG, FG Inspection.
+- **Purchase Menu:** Vendor PO (FG Supplier), Vendor GRN.
+- **Retail Menu:** POS Billing, Store GRN, Stock Transfer Request, Returns.

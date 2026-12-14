@@ -623,3 +623,28 @@ Full POS design: see **`BARCODE_POS_PLAN.md`**.
 ### Next session — first command
 ```bash
 cd ~/ONNerp && docker compose ps --format "table {{.Name}}\t{{.Status}}" && git log --oneline -3 && head -60 BARCODE_POS_PLAN.md && head -60 HANDOVER.md
+
+---
+
+## Addendum — 2026-12-14 (Grand Scheme & RBAC)
+
+### The 5 Core Domains of ONNerp
+1. **Manufacturing** (Buyer Order → 10-stage workflow → FG Inventory)
+2. **Purchase** (Vendor PO → Vendor GRN → FG Inventory)
+3. **Retail (POS)** (Stock Transfer → Store GRN → POS Billing → Returns)
+4. **Human Resources** (V2)
+5. **Tally Bridge** (Financial sync)
+
+### 3-Tier Auth / RBAC Model
+Implemented via `users.role` and `users.store_id`:
+1. **Tenant Admin (`role='admin'`, `store_id=NULL`)** — Full access to all domains.
+2. **Manufacturing (`role='manufacturing'`, `store_id=NULL`)** — Access to Manufacturing & Purchase. Blocked from Retail/POS.
+3. **Retail (`role='cashier'`, `store_id='ST-...'`)** — Access to POS only, strictly scoped to their assigned store.
+
+### Final POS Frontend Menu
+- Stock Transfer Request
+- Store GRN
+- POS Billing (formerly Invoicing)
+- Returns & Exchanges
+- Shift & Cash Management
+*(Vendor PO is moved to the Purchase domain, not POS).*
