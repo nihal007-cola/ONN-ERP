@@ -24,7 +24,9 @@ def generate_barcode_and_token(db: Session, business_id: str) -> tuple[str, str]
     
     # Format: ONN-BIZID-SEQ (shortened for readability)
     # Example: ONN-1-000001
-    short_biz = business_id.replace("BIZ-", "")[:6] 
+    # e.g. BIZ-ONN-001 -> ONN
+    parts = business_id.replace("BIZ-", "").split("-")
+    short_biz = parts[0] if parts and parts[0] else "FG"
     barcode_id = f"ONN-{short_biz}-{counter.value:06d}"
     
     # 16-character hex token (64 bits)

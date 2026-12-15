@@ -400,15 +400,6 @@ details.nav-accordion .nav-subitems .nav-item {
                 <span class="status"><i class="fas fa-circle" style="color: var(--success);"></i> Live</span>
             </div>
         
-        <div id="adminPanelSection" style="display: none;">
-            <div class="nav-section-title" style="margin-top: 16px;">ADMIN</div>
-            <a href="#" class="nav-item" onclick="showView('add-business'); return false;">
-                <span>Add Business</span>
-            </a>
-            <a href="#" class="nav-item" onclick="showView('add-user'); return false;">
-                <span>Add User</span>
-            </a>
-        </div>
     
         </aside>
 
@@ -1991,7 +1982,7 @@ details.nav-accordion .nav-subitems .nav-item {
 
     <!-- Scripts -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-    <script src="/static/js/app.js?v=46"></script>
+    <script src="/static/js/app.js?v=50"></script>
     <script>
         function logout() {
             localStorage.removeItem("access_token");
@@ -2013,7 +2004,9 @@ details.nav-accordion .nav-subitems .nav-item {
         if (userStr) {
             try {
                 const user = JSON.parse(userStr);
-                if (user && user.role === 'admin') {
+                const bizSlug = localStorage.getItem('activeBusinessSlug') || localStorage.getItem('business_slug') || user.business_slug || '';
+                const isPlatformAdmin = (user && user.business_id === 'BIZ-SYS-001') || bizSlug === 'platform-admin';
+                if (isPlatformAdmin) {
                     const panel = document.getElementById('adminPanelSection');
                     if (panel) panel.style.display = 'block';
                 }
@@ -2089,6 +2082,9 @@ details.nav-accordion .nav-subitems .nav-item {
         if (bizSlug === 'platform-admin') {
             const panel = document.getElementById('adminPanelSection');
             if (panel) panel.style.display = 'block';
+        } else {
+            const panel = document.getElementById('adminPanelSection');
+            if (panel) panel.style.display = 'none';
         }
     });
     </script>

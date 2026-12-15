@@ -7830,10 +7830,13 @@ function applyRoleVisibility() {
         const token = localStorage.getItem('access_token') || '';
         const payload = JSON.parse(atob(token.split('.')[1]));
         const role = (payload.role || '').toLowerCase();
-        const isAdmin = role === 'admin' || role === 'platform_admin';
+        const bizId = payload.business_id || '';
+        const isPlatformAdmin = bizId === 'BIZ-SYS-001';
+        const isTenantAdmin = role === 'admin' && !isPlatformAdmin;
 
         const adminOpts = document.getElementById('dashAdminOptions');
-        if (adminOpts) adminOpts.style.display = isAdmin ? '' : 'none';
+        if (adminOpts) adminOpts.style.display = isPlatformAdmin ? '' : 'none';
+        const isAdmin = isPlatformAdmin || isTenantAdmin;
 
         if (isAdmin) return;
 

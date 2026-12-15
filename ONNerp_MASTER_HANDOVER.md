@@ -1,6 +1,6 @@
 # ONNerp — Master Handover & Grand Scheme
 
-**Last Updated:** 2026-12-14
+**Last Updated:** 2026-12-15
 **Repo:** `git@github.com:nihal007-cola/ONN-ERP.git` (branch `main`)
 **Local Root:** `~/ONNerp/`
 **Host:** `penguin` (Linux Chromebook, Docker + Cloudflare Tunnel)
@@ -232,3 +232,42 @@ curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8020/api/utils/dashbo
 - Keep `users.store_id = NULL` for tenant admins; non-null for store-scoped cashiers.
 - Frontend static served from `app/frontend`; bump `app.js?v=N` on every JS edit to beat Cloudflare cache.
 - One command per turn while working on terminal.
+
+
+---
+
+## 12. SESSION CHECKPOINT — 2026-12-15
+
+### Completed in this session (numbered)
+1. **ERPNext site initialized & verified:** Company `ONN Apparel` (abbr `ONNA`), warehouses (`Stores - ONNA`, `Finished Goods - ONNA`, etc.), Item `FG-TEST-001`, Customer `Walk-in Customer`. `erpnext_client.ping()` returns `Administrator`.
+2. **POS + Barcode schema created:**
+   - `fg_units` (`barcode_id`, `scan_token`, `business_id`, `store_id`, `master_fg_id`, `source`, `buyer_order_id`, `status`, `minted_at`)
+   - `stock_transfers`, `pos_sessions`, `pos_orders`, `pos_order_lines`
+   - `users.store_id` added for store-level RBAC scoping
+3. **Barcode + QR endpoints built (`api/v1/pos.py`):**
+   - `GET /api/s/{token}` → public branded landing page (OfficesONN + "Get ONNerp. Connect with our admin.")
+   - `GET /api/fg-unit/scan-by-token/{token}` → authenticated full unit lookup
+   - `GET /api/fg-unit/{barcode_id}/qr.png` → QR code PNG via `qrcode[pil]`
+4. **Multi-store APIs built & verified:**
+   - `GET/POST /api/stores` (stores created: `ST-GODOWN-01`, `ST-RETAIL-01`)
+   - `POST /api/pos/transfer-out` (Godown → `IN_TRANSIT`)
+   - `POST /api/pos/transfer-in` (Store → `IN_STOCK`)
+   - `GET /api/utils/dashboard/summary` → live store count, per-store FG count, master godown FG units
+5. **POS APIs built & verified:**
+   - `POST /api/pos/session/open`, `POST /api/pos/session/close`
+   - `POST /api/pos/sale` (with `offline_id` dedup, flips `fg_units.status = SOLD`, pushes ERPNext **Sales Invoice** and records `erpnext_invoice`)
+6. **Manufacturing → FG Inventory minting wired:** `fg_inspection.py` on PASS mints one `FGUnit` per passed unit (`source='PRODUCTION'`, `store_id=None` → Master Godown).
+7. **UI / RBAC fixes:**
+   - Removed duplicate `adminPanelSection` outside `<nav>`
+   - Fixed inline scripts & `applyRoleVisibility()` so **Platform Superadmin only** (`BIZ-SYS-001` / `platform-admin`) sees Add Business / Add User; Tenant Admin (`BIZ-ONN-001`) sees neither
+   - Bumped cache-buster to `app.js?v=50`
+   - All nav badge counters restored
+
+### Verified end-to-end chain so far
+`Store Create → Mint FGUnit (godown) → Dashboard shows 1 godown unit → Transfer Out → Transfer In (store) → Dashboard shows 1 store unit, 0 godown → POS Session Open → POS Sale (₹499 UPI) → status SOLD → ERPNext Sales Invoice hook`
+
+### Exact current position
+- **M5 (Barcode Foundation):** 🟡 Manufacturing minting done; **Purchase (FG) minting pending**
+- **M6 (Store Transfers):** 🟡 Backend APIs done; **UI pending**
+- **M7 (POS):** 🟡 Backend + ERPNext bridge done; **`pos.html` PWA frontend pending**
+- **Next immediate step:** Build **Purchase (FG)** backend (`purchase.py`: Vendor PO → Purchase GRN → mint `fg_units` with `source='PURCHASE'`, `store_id=None`) + seed `FG_SUPPLIER` party for `BIZ-ONN-001`.

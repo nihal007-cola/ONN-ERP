@@ -1,0 +1,205 @@
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import HTMLResponse, StreamingResponse
+from sqlalchemy.orm import Session
+from sqlalchemy import func
+from pydantic import BaseModel
+from typing import Optional, List
+import io, base64
+
+from ...db.database import get_db
+from ...security.auth import get_current_user, current_business_id
+from ...models import User, FGUnit, Store, MasterFG
+from ...models.pos import StockTransfer, POSSession, POSOrder, POSOrderLine
+
+router = APIRouter(prefix="/api", tags=["POS"])
+
+# ---------- Public QR landing ----------
+@router.get("/s/{token}", response_class=HTMLResponse)
+def scan_landing(token: str):
+    return """<!doctype html><html><head><meta charset='utf-8'><title>ONNerp</title>
+    <style>body{background:#0f172a;color:#e6edf3;font-family:system-ui;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center;}
+    .box{padding:40px;border:1px solid #30363d;border-radius:16px;max-width:400px;}
+    h1{color:#38bdf8;margin:0 0 12px;}p{color:#8b949e;font-size:16px;line-height:1.5;}</style></head>
+    <body><div class='box'>
+      <h1>OfficesONN</h1>
+      <p><b>Get ONNerp.</b><br>Connect with our admin.</p>
+    </div></body></html>"""
+
+# ---------- FG Unit Scan by token ----------
+@router.get("/fg-unit/scan-by-token/{token}")
+def scan_by_token(token: str, db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    unit = db.query(FGUnit).filter(FGUnit.scan_token == token, FGUnit.business_id == business_id).first()
+    if not unit:
+        raise HTTPException(404, "Invalid or expired scan token")
+    fg = db.query(MasterFG).filter(MasterFG.id == int(unit.master_fg_id)).first() if unit.master_fg_id else None
+    return {
+        "id": unit.id, "barcode_id": unit.barcode_id, "status": unit.status,
+        "store_id": unit.store_id, "source": unit.source, "minted_at": unit.minted_at,
+        "fg": {"id": fg.id, "fg_code": fg.fg_code, "design_name": fg.design_name, "color": fg.color} if fg else None
+    }
+
+# ---------- QR PNG for unit ----------
+@router.get("/fg-unit/{barcode_id}/qr.png")
+def unit_qr_png(barcode_id: str, db: Session = Depends(get_db)):
+    unit = db.query(FGUnit).filter(FGUnit.barcode_id == barcode_id).first()
+    if not unit:
+        raise HTTPException(404, "Unit not found")
+    import qrcode
+    base = "https://onnerp.officesofnawnitnihal.com"
+    url = f"{base}/s/{unit.scan_token}"
+    img = qrcode.make(url)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    buf.seek(0)
+    return StreamingResponse(buf, media_type="image/png")
+
+# ---------- Stores CRUD ----------
+class StoreIn(BaseModel):
+    id: Optional[str] = None
+    name: str
+    type: str = "RETAIL"  # WAREHOUSE | GODOWN | RETAIL | POS
+    address: Optional[str] = None
+
+@router.get("/stores")
+def list_stores(db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    rows = db.query(Store).filter(Store.business_id == business_id, Store.is_active == True).all()
+    return [{"id": r.id, "name": r.name, "type": r.type, "address": r.address, "is_active": r.is_active} for r in rows]
+
+@router.post("/stores")
+def create_store(body: StoreIn, db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    sid = body.id or f"ST-{body.name[:4].upper()}-{len(db.query(Store).filter(Store.business_id == business_id).all())+1:03d}"
+    if db.query(Store).filter(Store.id == sid).first():
+        raise HTTPException(409, "Store id already exists")
+    st = Store(id=sid, business_id=business_id, name=body.name, type=body.type, address=body.address, is_active=True)
+    db.add(st); db.commit(); db.refresh(st)
+    return {"id": st.id, "name": st.name, "type": st.type}
+
+# ---------- Stock Transfers ----------
+class TransferOutIn(BaseModel):
+    barcodes: List[str]
+    from_store_id: str
+    to_store_id: str
+
+@router.post("/pos/transfer-out")
+def transfer_out(body: TransferOutIn, db: Session = Depends(get_db), user: User = Depends(get_current_user), business_id: str = Depends(current_business_id)):
+    count = 0
+    for bc in body.barcodes:
+        u = db.query(FGUnit).filter(FGUnit.barcode_id == bc, FGUnit.business_id == business_id, FGUnit.status == "IN_STOCK").first()
+        if not u: continue
+        u.status = "IN_TRANSIT"
+        u.store_id = body.from_store_id
+        db.add(StockTransfer(business_id=business_id, barcode=bc, from_store_id=body.from_store_id, to_store_id=body.to_store_id, status="IN_TRANSIT", scanned_out_by=user.id))
+        count += 1
+    db.commit()
+    return {"success": True, "transferred_out": count}
+
+class TransferInIn(BaseModel):
+    barcodes: List[str]
+    to_store_id: str
+
+@router.post("/pos/transfer-in")
+def transfer_in(body: TransferInIn, db: Session = Depends(get_db), user: User = Depends(get_current_user), business_id: str = Depends(current_business_id)):
+    count = 0
+    for bc in body.barcodes:
+        u = db.query(FGUnit).filter(FGUnit.barcode_id == bc, FGUnit.business_id == business_id, FGUnit.status == "IN_TRANSIT").first()
+        if not u: continue
+        tr = db.query(StockTransfer).filter(StockTransfer.barcode == bc, StockTransfer.status == "IN_TRANSIT").order_by(StockTransfer.id.desc()).first()
+        if tr:
+            tr.status = "COMPLETED"
+            tr.scanned_in_at = func.now()
+            tr.scanned_in_by = user.id
+        u.status = "IN_STOCK"
+        u.store_id = body.to_store_id
+        count += 1
+    db.commit()
+    return {"success": True, "transferred_in": count}
+
+# ---------- POS Session ----------
+class SessionOpenIn(BaseModel):
+    store_id: str
+    opening_cash: float = 0
+
+@router.post("/pos/session/open")
+def session_open(body: SessionOpenIn, db: Session = Depends(get_db), user: User = Depends(get_current_user), business_id: str = Depends(current_business_id)):
+    sess = POSSession(business_id=business_id, store_id=body.store_id, cashier_id=user.id, opening_cash=body.opening_cash, status="OPEN")
+    db.add(sess); db.commit(); db.refresh(sess)
+    return {"session_id": sess.id, "status": sess.status}
+
+class SessionCloseIn(BaseModel):
+    session_id: int
+    closing_cash: float = 0
+
+@router.post("/pos/session/close")
+def session_close(body: SessionCloseIn, db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    sess = db.query(POSSession).filter(POSSession.id == body.session_id, POSSession.business_id == business_id).first()
+    if not sess: raise HTTPException(404, "Session not found")
+    sess.closing_cash = body.closing_cash
+    sess.status = "CLOSED"
+    sess.closed_at = func.now()
+    db.commit()
+    return {"success": True, "session_id": sess.id, "status": "CLOSED"}
+
+# ---------- POS Sale ----------
+class SaleLineIn(BaseModel):
+    barcode: str
+    unit_price: float
+
+class SaleIn(BaseModel):
+    store_id: str
+    session_id: Optional[int] = None
+    offline_id: Optional[str] = None
+    payment_method: str = "CASH"
+    paid_amount: float = 0
+    lines: List[SaleLineIn]
+
+@router.post("/pos/sale")
+def pos_sale(body: SaleIn, db: Session = Depends(get_db), user: User = Depends(get_current_user), business_id: str = Depends(current_business_id)):
+    if body.offline_id:
+        existing = db.query(POSOrder).filter(POSOrder.offline_id == body.offline_id).first()
+        if existing:
+            return {"success": True, "duplicate": True, "order_id": existing.id, "erpnext_invoice": existing.erpnext_invoice}
+
+    total = sum(l.unit_price for l in body.lines)
+    order = POSOrder(business_id=business_id, store_id=body.store_id, session_id=body.session_id,
+                     cashier_id=user.id, offline_id=body.offline_id, total_amount=total,
+                     paid_amount=body.paid_amount, payment_method=body.payment_method, status="PAID")
+    db.add(order); db.flush()
+
+    for l in body.lines:
+        u = db.query(FGUnit).filter(FGUnit.barcode_id == l.barcode, FGUnit.business_id == business_id, FGUnit.status == "IN_STOCK").first()
+        if not u:
+            db.rollback()
+            raise HTTPException(400, f"Unit {l.barcode} not available in stock")
+        u.status = "SOLD"
+        db.add(POSOrderLine(pos_order_id=order.id, barcode=l.barcode, master_fg_id=u.master_fg_id, unit_price=l.unit_price, qty=1))
+
+    db.commit(); db.refresh(order)
+
+    # --- ERPNext bridge: push Sales Invoice ---
+    try:
+        import asyncio
+        from ...erpnext.client import erpnext_client
+        items_payload = []
+        for l in body.lines:
+            u = db.query(FGUnit).filter(FGUnit.barcode_id == l.barcode).first()
+            fg = db.query(MasterFG).filter(MasterFG.id == int(u.master_fg_id)).first() if u and u.master_fg_id else None
+            item_code = fg.fg_code if fg else "FG-TEST-001"
+            items_payload.append({
+                "item_code": item_code,
+                "qty": 1,
+                "rate": l.unit_price,
+                "warehouse": "Stores - ONNA",
+            })
+        inv = asyncio.run(erpnext_client.create_doc("Sales Invoice", {
+            "customer": "Walk-in Customer",
+            "company": "ONN Apparel",
+            "posting_date": "2026-12-14",
+            "items": items_payload,
+            "update_stock": 1,
+        }))
+        order.erpnext_invoice = inv.get("name")
+        db.commit()
+    except Exception as e:
+        print("ERPNext Sales Invoice push failed:", e)
+
+    return {"success": True, "order_id": order.id, "total": float(order.total_amount), "erpnext_invoice": order.erpnext_invoice}

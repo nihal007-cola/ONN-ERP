@@ -425,6 +425,47 @@ def submit_fg_inspection(
                         production_date=datetime.utcnow(),
                     ))
             db.commit()
+
+            # --- Mint FGUnit barcodes for passed units at tenant level ---
+            from ...models.master import FGUnit, MasterFG
+            from ...core.utils import generate_barcode_and_token
+            import math
+            for r in rows:
+                fg_key = r.get('fgKey', '')
+                passed = int(math.floor(float(r.get('inspectedQty', 0) or 0)))
+                if passed <= 0:
+                    continue
+                parts = fg_key.split('|')
+                design = parts[1] if len(parts) > 1 else 'FG'
+                color = parts[2] if len(parts) > 2 else ''
+                fg_code = f"{buyer_order_id}-{design[:20]}-{color[:10]}".upper().replace(' ', '')
+                mfg = db.query(MasterFG).filter(
+                    MasterFG.business_id == business_id,
+                    MasterFG.fg_code == fg_code
+                ).first()
+                if not mfg:
+                    mfg = MasterFG(
+                        business_id=business_id,
+                        fg_code=fg_code,
+                        design_name=design,
+                        color=color,
+                        status='ACTIVE'
+                    )
+                    db.add(mfg)
+                    db.flush()
+                for _ in range(passed):
+                    bc, tok = generate_barcode_and_token(db, business_id)
+                    db.add(FGUnit(
+                        barcode_id=bc,
+                        scan_token=tok,
+                        business_id=business_id,
+                        store_id=None,  # tenant-level Master Godown
+                        master_fg_id=str(mfg.id),
+                        source='PRODUCTION',
+                        buyer_order_id=buyer_order_id,
+                        status='IN_STOCK',
+                    ))
+            db.commit()
             
             if not crud.can_move_forward(db, business_id, buyer_order_id):
                 return {'success': False, 'message': 'Cannot move forward from FG_INSPECTION'}
