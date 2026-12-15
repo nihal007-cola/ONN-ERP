@@ -1,0 +1,123 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from pydantic import BaseModel
+from typing import List, Optional
+import math
+
+from ...db.database import get_db
+from ...security.auth import get_current_user, current_business_id
+from ...models import User, MasterData, FGUnit, MasterFG
+from ...models.pos import FGPurchaseOrder, FGPurchaseLine
+from ...core.utils import generate_barcode_and_token
+
+router = APIRouter(prefix="/purchase", tags=["Purchase (FG)"])
+
+
+class POLineIn(BaseModel):
+    master_fg_id: str
+    qty: int
+    rate: float = 0
+
+
+class POCreateIn(BaseModel):
+    vendor_id: str
+    po_number: Optional[str] = None
+    lines: List[POLineIn]
+
+
+@router.get("/vendors")
+def list_vendors(db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    rows = db.query(MasterData).filter(
+        MasterData.business_id == business_id,
+        MasterData.category == "FG_SUPPLIER",
+        MasterData.status == "ACTIVE"
+    ).all()
+    return [{"id": r.id, "name": r.name, "gst_no": r.gst_no} for r in rows]
+
+
+@router.post("/po")
+def create_po(body: POCreateIn, db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    vendor = db.query(MasterData).filter(MasterData.id == body.vendor_id, MasterData.business_id == business_id).first()
+    if not vendor:
+        raise HTTPException(404, "Vendor not found")
+    po_no = body.po_number or f"FGPO-{db.query(FGPurchaseOrder).filter(FGPurchaseOrder.business_id == business_id).count() + 1:04d}"
+    total = sum(l.qty for l in body.lines)
+    po = FGPurchaseOrder(business_id=business_id, po_number=po_no, vendor_id=vendor.id, status="OPEN", total_qty=total, received_qty=0)
+    db.add(po); db.flush()
+    for l in body.lines:
+        db.add(FGPurchaseLine(po_id=po.id, master_fg_id=l.master_fg_id, qty=l.qty, rate=l.rate, received_qty=0))
+    db.commit(); db.refresh(po)
+    return {"success": True, "po_id": po.id, "po_number": po.po_number, "total_qty": po.total_qty}
+
+
+@router.get("/pos")
+def list_pos(db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    pos = db.query(FGPurchaseOrder).filter(FGPurchaseOrder.business_id == business_id).order_by(FGPurchaseOrder.id.desc()).all()
+    out = []
+    for p in pos:
+        lines = db.query(FGPurchaseLine).filter(FGPurchaseLine.po_id == p.id).all()
+        out.append({
+            "id": p.id, "po_number": p.po_number, "vendor_id": p.vendor_id, "status": p.status,
+            "total_qty": p.total_qty, "received_qty": p.received_qty,
+            "lines": [{"id": l.id, "master_fg_id": l.master_fg_id, "qty": l.qty, "received_qty": l.received_qty, "rate": float(l.rate)} for l in lines]
+        })
+    return out
+
+
+class GRNLineIn(BaseModel):
+    line_id: int
+    received_qty: int
+
+
+class GRNCreateIn(BaseModel):
+    po_id: int
+    lines: List[GRNLineIn]
+
+
+@router.post("/grn")
+def receive_grn(body: GRNCreateIn, db: Session = Depends(get_db), user: User = Depends(get_current_user), business_id: str = Depends(current_business_id)):
+    po = db.query(FGPurchaseOrder).filter(FGPurchaseOrder.id == body.po_id, FGPurchaseOrder.business_id == business_id).first()
+    if not po:
+        raise HTTPException(404, "PO not found")
+
+    minted = 0
+    for item in body.lines:
+        line = db.query(FGPurchaseLine).filter(FGPurchaseLine.id == item.line_id, FGPurchaseLine.po_id == po.id).first()
+        if not line or item.received_qty <= 0:
+            continue
+        line.received_qty += item.received_qty
+        po.received_qty += item.received_qty
+        for _ in range(item.received_qty):
+            bc, tok = generate_barcode_and_token(db, business_id)
+            db.add(FGUnit(
+                barcode_id=bc, scan_token=tok, business_id=business_id,
+                store_id=None, master_fg_id=str(line.master_fg_id),
+                source="PURCHASE", status="IN_STOCK"
+            ))
+            minted += 1
+
+    po.status = "RECEIVED" if po.received_qty >= po.total_qty else "PARTIAL"
+    db.commit()
+
+    # ERPNext bridge (Purchase Receipt)
+    try:
+        import asyncio
+        from ...erpnext.client import erpnext_client
+        lines_payload = []
+        for item in body.lines:
+            line = db.query(FGPurchaseLine).filter(FGPurchaseLine.id == item.line_id).first()
+            fg = db.query(MasterFG).filter(MasterFG.id == int(line.master_fg_id)).first() if line else None
+            item_code = fg.fg_code if fg else "FG-TEST-001"
+            lines_payload.append({"item_code": item_code, "qty": item.received_qty, "rate": float(line.rate), "warehouse": "Stores - ONNA"})
+        if lines_payload:
+            pr = asyncio.run(erpnext_client.create_doc("Purchase Receipt", {
+                "supplier": "Sharma Garments",
+                "company": "ONN Apparel",
+                "items": lines_payload,
+            }))
+            po.erpnext_po = pr.get("name")
+            db.commit()
+    except Exception as e:
+        print("ERPNext Purchase Receipt push failed:", e)
+
+    return {"success": True, "po_id": po.id, "status": po.status, "minted_units": minted, "erpnext_receipt": po.erpnext_po}

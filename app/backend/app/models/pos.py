@@ -54,3 +54,26 @@ class POSOrderLine(Base):
     master_fg_id = Column(String(50), nullable=True)
     unit_price = Column(Numeric(10, 2), nullable=False)
     qty = Column(Integer, default=1)
+
+
+class FGPurchaseOrder(Base):
+    __tablename__ = "fg_purchase_orders"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), index=True, nullable=False)
+    po_number = Column(String(64), nullable=False)
+    vendor_id = Column(String(50), ForeignKey("master_data.id"), nullable=False)
+    status = Column(String(20), default="OPEN")  # OPEN | PARTIAL | RECEIVED
+    total_qty = Column(Integer, default=0)
+    received_qty = Column(Integer, default=0)
+    erpnext_po = Column(String(140), nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class FGPurchaseLine(Base):
+    __tablename__ = "fg_purchase_lines"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    po_id = Column(Integer, ForeignKey("fg_purchase_orders.id"), nullable=False)
+    master_fg_id = Column(String(50), nullable=False)
+    qty = Column(Integer, nullable=False)
+    rate = Column(Numeric(10, 2), nullable=False, default=0)
+    received_qty = Column(Integer, default=0)

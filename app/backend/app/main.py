@@ -11,7 +11,7 @@ from .security.auth import router as auth_router
 from .api.v1 import (
     businesses, users, master_data, master_inventory, buyer_order, bom,
     costing_approval, rm_order, rm_inspection, grn, issue_rm,
-    internal_fg_order, fg_inspection, fg_inventory, reports, utils, google_sheets, pos,
+    internal_fg_order, fg_inspection, fg_inventory, reports, utils, google_sheets, pos, purchase,
 )
 
 app = FastAPI(title=settings.app_name, version="1.0.0")
@@ -28,7 +28,7 @@ for r in (master_data.router, master_inventory.router, buyer_order.router,
           bom.router, costing_approval.router, rm_order.router,
           rm_inspection.router, grn.router, issue_rm.router,
           internal_fg_order.router, fg_inspection.router, fg_inventory.router,
-          reports.router, utils.router, google_sheets.router):
+          reports.router, utils.router, google_sheets.router, purchase.router):
     app.include_router(r, prefix="/api")
 app.include_router(pos.router)  # already declares /api in its own prefix
 
