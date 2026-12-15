@@ -48,18 +48,16 @@ async function posInit() {
     } catch (e) {}
 
     if (!storeId) {
-        try {
-            const stores = await posApi('/stores');
-            const retail = (stores || []).find(s => s.type === 'RETAIL') || (stores || [])[0];
-            if (retail) storeId = retail.id;
-            if (stores && stores.length > 1) {
-                const sel = prompt('Select Store ID: ' + stores.map(s => s.id + ' (' + s.name + ')').join(', '), storeId || stores[0].id);
-                if (sel) storeId = sel.trim();
-            }
-        } catch (e) { showPosMsg('Failed to load stores: ' + e.message, true); }
+        const saved = localStorage.getItem('pos_selected_store');
+        if (saved) storeId = saved;
+    }
+    if (!storeId) {
+        await openStorePicker();
+        return;
     }
 
     POS.storeId = storeId;
+    if (storeId) localStorage.setItem('pos_selected_store', storeId);
     document.getElementById('posStoreId').textContent = storeId || '—';
     document.getElementById('posStoreName').textContent = storeId || 'No Store';
     await loadCurrentSession();
@@ -170,11 +168,16 @@ async function doOpenSession() {
         await loadCurrentSession();
     } catch (e) { showPosMsg('Open session failed: ' + e.message, true); }
 }
-async function closeSession() {
+function closeSession() {
     if (!POS.sessionId) { showPosMsg('No open session', true); return; }
-    const closing = parseFloat(prompt('Closing cash (₹):', '0') || '0');
+    document.getElementById('closeCash').value = '0';
+    document.getElementById('posCloseSessionModal').classList.add('active');
+}
+async function confirmCloseSession() {
+    const closing = parseFloat(document.getElementById('closeCash').value) || 0;
     try {
         await posApi('/pos/session/close', { method: 'POST', body: JSON.stringify({ session_id: POS.sessionId, closing_cash: closing }) });
+        document.getElementById('posCloseSessionModal').classList.remove('active');
         await loadCurrentSession();
         showPosMsg('Session closed');
     } catch (e) { showPosMsg('Close failed: ' + e.message, true); }
@@ -312,3 +315,35 @@ function printReceipt(r, payload) {
 }
 
 document.addEventListener('DOMContentLoaded', posInit);
+
+
+async function openStorePicker() {
+    const sel = document.getElementById('posStoreSelect');
+    sel.innerHTML = '<option value="">Loading...</option>';
+    document.getElementById('posStoreModal').classList.add('active');
+    try {
+        const stores = await posApi('/stores');
+        const list = (stores || []).filter(s => s.type === 'RETAIL' || s.type === 'POS');
+        const target = list.length ? list : (stores || []);
+        sel.innerHTML = target.map(s => `<option value="${s.id}">${s.name} (${s.id})</option>`).join('') || '<option value="">No stores found</option>';
+    } catch (e) {
+        sel.innerHTML = '<option value="">Error loading stores</option>';
+    }
+}
+
+async function confirmStoreSelection() {
+    const val = document.getElementById('posStoreSelect').value;
+    if (!val) return;
+    localStorage.setItem('pos_selected_store', val);
+    document.getElementById('posStoreModal').classList.remove('active');
+    POS.storeId = val;
+    document.getElementById('posStoreId').textContent = val;
+    document.getElementById('posStoreName').textContent = val;
+    await loadCurrentSession();
+    renderCart();
+    updateOfflineCount();
+    wireScanInput();
+    flushOfflineQueue();
+}
+
+window.confirmStoreSelection = confirmStoreSelection;

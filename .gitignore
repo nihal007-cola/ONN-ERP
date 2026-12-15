@@ -54,3 +54,6 @@ app/frontend/**/*.pre-*
 # Locust venv & results
 .venv-locust/
 *.html
+
+# Allow app frontend HTML
+!app/frontend/*.html
