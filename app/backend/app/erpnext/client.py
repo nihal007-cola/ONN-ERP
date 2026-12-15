@@ -62,5 +62,14 @@ class ERPNextClient:
         res = await self._request("POST", f"/api/method/{method}", json=payload or {})
         return res.get("message")
 
+    async def submit_doc(self, doctype: str, name: str) -> dict[str, Any]:
+        import json as _json
+        doc = await self.get_doc(doctype, name)
+        doc["docstatus"] = 1
+        res = await self._request("POST", "/api/method/frappe.client.submit",
+                                   json={"doc": _json.dumps(doc)})
+        return res.get("message", {})
+
+
 
 erpnext_client = ERPNextClient()

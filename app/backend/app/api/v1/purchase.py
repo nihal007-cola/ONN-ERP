@@ -115,6 +115,10 @@ def receive_grn(body: GRNCreateIn, db: Session = Depends(get_db), user: User = D
                 "company": "ONN Apparel",
                 "items": lines_payload,
             }))
+            try:
+                asyncio.run(erpnext_client.submit_doc("Purchase Receipt", pr.get("name")))
+            except Exception as se:
+                print("Purchase Receipt submit failed:", se)
             po.erpnext_po = pr.get("name")
             db.commit()
     except Exception as e:

@@ -203,13 +203,89 @@ def pos_sale(body: SaleIn, db: Session = Depends(get_db), user: User = Depends(g
         inv = asyncio.run(erpnext_client.create_doc("Sales Invoice", {
             "customer": "Walk-in Customer",
             "company": "ONN Apparel",
-            "posting_date": "2026-12-14",
+            "posting_date": "2026-12-15",
+            "selling_price_list": "Standard Selling",
+            "price_list_currency": "INR",
+            "plc_conversion_rate": 1,
+            "currency": "INR",
+            "conversion_rate": 1,
             "items": items_payload,
             "update_stock": 1,
         }))
+        # submit invoice so it posts to GL/stock
+        try:
+            asyncio.run(erpnext_client.call_method("frappe.client.submit", {"doc": inv}))
+        except Exception as se:
+            print("Sales Invoice submit failed:", se)
+        try:
+            asyncio.run(erpnext_client.submit_doc("Sales Invoice", inv.get("name")))
+        except Exception as se:
+            print("Sales Invoice submit failed:", se)
         order.erpnext_invoice = inv.get("name")
         db.commit()
     except Exception as e:
         print("ERPNext Sales Invoice push failed:", e)
 
     return {"success": True, "order_id": order.id, "total": float(order.total_amount), "erpnext_invoice": order.erpnext_invoice}
+
+
+# ---------- POS Lookup by barcode or token ----------
+@router.get("/fg-unit/lookup/{code}")
+def lookup_unit(code: str, db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    unit = db.query(FGUnit).filter(
+        FGUnit.business_id == business_id,
+        (FGUnit.barcode_id == code) | (FGUnit.scan_token == code)
+    ).first()
+    if not unit:
+        raise HTTPException(404, "Unit not found")
+    fg = db.query(MasterFG).filter(MasterFG.id == int(unit.master_fg_id)).first() if unit.master_fg_id else None
+    price = 0.0
+    if fg and getattr(fg, "selling_price", None):
+        price = float(fg.selling_price)
+    return {
+        "barcode_id": unit.barcode_id,
+        "status": unit.status,
+        "store_id": unit.store_id,
+        "fg_code": fg.fg_code if fg else "",
+        "design_name": fg.design_name if fg else "",
+        "color": fg.color if fg else "",
+        "unit_price": price,
+    }
+
+
+# ---------- Current open POS session ----------
+@router.get("/pos/session/current")
+def current_session(store_id: str, db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    sess = db.query(POSSession).filter(
+        POSSession.business_id == business_id,
+        POSSession.store_id == store_id,
+        POSSession.status == "OPEN"
+    ).order_by(POSSession.id.desc()).first()
+    if not sess:
+        return {"session": None}
+    return {"session": {"id": sess.id, "store_id": sess.store_id, "opening_cash": float(sess.opening_cash or 0), "opened_at": sess.opened_at}}
+
+
+# ---------- POS Return / Exchange ----------
+class ReturnIn(BaseModel):
+    barcode: str
+    store_id: str
+    reason: Optional[str] = None
+
+@router.post("/pos/return")
+def pos_return(body: ReturnIn, db: Session = Depends(get_db), user: User = Depends(get_current_user), business_id: str = Depends(current_business_id)):
+    unit = db.query(FGUnit).filter(
+        FGUnit.barcode_id == body.barcode,
+        FGUnit.business_id == business_id,
+        FGUnit.status == "SOLD"
+    ).first()
+    if not unit:
+        raise HTTPException(400, "Sold unit not found")
+    unit.status = "IN_STOCK"
+    unit.store_id = body.store_id
+    db.add(POSOrder(
+        business_id=business_id, store_id=body.store_id, cashier_id=user.id,
+        total_amount=0, paid_amount=0, payment_method="RETURN", status="REFUNDED"
+    ))
+    db.commit()
+    return {"success": True, "barcode": unit.barcode_id, "status": unit.status}

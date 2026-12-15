@@ -59,5 +59,8 @@ if _FE.exists():
     @app.get("/login")
     @app.get("/login.html")
     def _lgn(): return FileResponse(_FE / "login.html")
+    @app.get("/pos")
+    @app.get("/pos.html")
+    def _pos(): return FileResponse(_FE / "pos.html")
     @app.get("/favicon.ico")
     def _fav(): return FileResponse(_FE / "assets/images/favicon.ico")
