@@ -1,6 +1,6 @@
 # ONNerp — Master Handover & Grand Scheme
 
-**Last Updated:** 2026-12-15
+**Last Updated:** 2026-12-16
 **Repo:** `git@github.com:nihal007-cola/ONN-ERP.git` (branch `main`)
 **Local Root:** `~/ONNerp/`
 **Host:** `penguin` (Linux Chromebook, Docker + Cloudflare Tunnel)
@@ -322,3 +322,43 @@ curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8020/api/utils/dashbo
 9. `Price List`: `Standard Selling` (INR) + `Item Price` ₹499 for `FG-TEST-001`
 10. `Fiscal Year`: `2026-2027` (2026-04-01 → 2027-03-31)
 11. `Party Type`: `Customer → Receivable`, `Supplier → Payable`
+
+---
+
+## 13. END-OF-DAY CHECKPOINT — 2026-12-16
+
+### Completed today
+- **POS standalone screen (`pos.html` + `js/pos.js`)** tracked in git and served at `/pos` & `/pos.html`.
+  - Dark ONNerp theme + `@media (pointer: coarse)` touch adaptation.
+  - Store picker modal (`#posStoreModal`) and Close Session modal (`#posCloseSessionModal`) — zero browser `prompt()`/`alert()`.
+  - Session open/close, scan → cart → multi-tender pay, offline `localStorage` queue (`offline_id` dedup), return flow, thermal receipt print.
+- **Retail (POS) module pages inside `<main>`** (replaced old scaffold placeholders):
+  - `module-POS_TRANSFER` (Stock Transfer Godown ↔ Store): From/To store dropdowns, scan-add barcode batch, SKU columns (`Barcode | Design | Color | Size | Status | Store | Qty | Action`), **Total Qty** counter, **CSV/Excel Upload**, **Download Template**, **Download Stock Transfer Form**, **Transfer Out (Send)**, Transfer History table (`GET /api/pos/transfers`).
+  - `module-POS_GRN` (Store GRN scan-in): receiving store + scan in-transit barcode → `transfer-in`.
+  - `module-POS_RETURNS`: store + sold barcode → `/api/pos/return`.
+  - `POS_BILLING` redirects to `/pos`.
+  - Restored-module init hook fixed (on reload with `activeModule=POS_TRANSFER` calls `posTransferInitPage`).
+- **SKU size added:** `master_fg.size VARCHAR(20) DEFAULT 'FREE'` (DB + ORM); `/api/fg-unit/lookup/{code}` returns `design_name`, `color`, `size`, `unit_price`.
+- **Bulk upload stock validation:** adding a barcode (manual or CSV) verifies unit is `IN_STOCK` and located in the selected `From Store`.
+- **ERPNext auto-submit:** `pos_sale` submits Sales Invoice; `purchase.py` GRN submits Purchase Receipt (`erpnext_client.submit_doc`).
+- **Git:** `pos.html` was ignored by `.gitignore` (`*.html`); fixed with `!app/frontend/*.html`. Pushed commit `4408a15`.
+
+### Verified state
+- `fg_units`: 5 rows — `ONN-ONN-00-000001` (SOLD), `000002`–`000004` (SOLD), `000005` (IN_STOCK, store_id NULL, source PURCHASE).
+- Transfers history: 4 COMPLETED (`ST-GODOWN-01 → ST-RETAIL-01`).
+- ERPNext: Purchase Receipt `MAT-PRE-2026-00001` submitted; Sales Invoices `ACC-SINV-2026-00001`, `ACC-SINV-2026-00002` submitted.
+- POS session #1 OPEN at `ST-RETAIL-01` (opening_cash ₹5000).
+
+### Next session priorities
+1. Fix remaining console 404s: `/approval/orders` and `/master/inventory/` in `app.js`.
+2. ERPNext store→warehouse mapping per ONNerp `Store`.
+3. Barcode Print Labels UI (batch QR PNG / PDF / ZPL).
+4. FG Purchase UI (`Purchase (FG)` — Vendor PO + GRN screens).
+5. Verify Manufacturing FG Inspection PASS mints units with `size`.
+6. Tally Bridge (`app/tally/`) + POS v2 (promotions, gift vouchers, e-invoice IRN).
+7. Seed script (`app/ops/scripts/seed_dev.py`) for ERPNext bootstrap + ONNerp stores/users.
+
+### First command next session
+```bash
+cd ~/ONNerp && docker compose ps --format "table {{.Name}}\t{{.Status}}" && git log --oneline -5 && tail -80 ONNerp_MASTER_HANDOVER.md
+```
