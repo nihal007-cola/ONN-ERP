@@ -80,6 +80,7 @@ class MasterFG(Base):
     fg_code = Column(String(100), nullable=False)
     design_name = Column(String(200), nullable=False)
     color = Column(String(50), nullable=False)
+    size = Column(String(20), nullable=True, default="FREE")
     status = Column(String(20), default="DRAFT")  # DRAFT, ACTIVE, OBSOLETE, REPLACED
     created_date = Column(DateTime, server_default=func.now())
     last_used = Column(DateTime, nullable=True)

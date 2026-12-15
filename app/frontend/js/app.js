@@ -5878,6 +5878,11 @@ document.addEventListener('DOMContentLoaded', function() {
             navItem.classList.add('active');
             const el = document.getElementById('module-' + savedModule);
             if (el) el.classList.add('active');
+            // trigger module init for restored module
+            if (savedModule === 'POS_TRANSFER') posTransferInitPage();
+            else if (savedModule === 'POS_GRN') posGrnInitPage();
+            else if (savedModule === 'POS_RETURNS') posReturnInitPage();
+            else if (savedModule === 'REPORTS') refreshDashboard();
         }
     }
 
@@ -5941,6 +5946,15 @@ document.addEventListener('DOMContentLoaded', function() {
                 refreshUsers();
             } else if (module === 'REPORTS') {
                 loadReports(); refreshDashboard();
+            } else if (module === 'POS_BILLING') {
+                window.location.href = '/pos';
+                return;
+            } else if (module === 'POS_TRANSFER') {
+                posTransferInitPage();
+            } else if (module === 'POS_GRN') {
+                posGrnInitPage();
+            } else if (module === 'POS_RETURNS') {
+                posReturnInitPage();
             }
 
             // Sync the mobile topbar title with the chosen module.
@@ -7978,3 +7992,293 @@ function showTenantRequestNotice() {
     });
 }
 window.showTenantRequestNotice = showTenantRequestNotice;
+
+
+// ==============================================================
+// POS STOCK TRANSFER / STORE GRN / RETURNS (clean single copy)
+// ==============================================================
+var _posTransferBatch = [];
+
+async function _loadStoresInto(selectId, filterType) {
+    const sel = document.getElementById(selectId);
+    if (!sel) return;
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">Loading...</option>';
+    try {
+        const r = await fetch('/api/stores', {
+            headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') }
+        });
+        let stores = r.ok ? await r.json() : [];
+        if (filterType) stores = stores.filter(s => s.type === filterType);
+        sel.innerHTML = stores.map(s => `<option value="${s.id}">${s.name} (${s.id})</option>`).join('')
+            || '<option value="">No stores</option>';
+        if (cur) sel.value = cur;
+    } catch (e) {
+        sel.innerHTML = '<option value="">Error</option>';
+    }
+}
+
+async function posTransferInitPage() {
+    await _loadStoresInto('trFromStore');
+    await _loadStoresInto('trToStore');
+    _posTransferBatch = [];
+    posTransferRender();
+    loadTransferHistory();
+    const fromSel = document.getElementById('trFromStore');
+    const toSel = document.getElementById('trToStore');
+    if (fromSel && fromSel.options.length) fromSel.selectedIndex = 0;
+    if (toSel && toSel.options.length) {
+        const opts = Array.from(toSel.options);
+        const retail = opts.find(o => (o.textContent || '').toLowerCase().includes('retail') || (o.textContent || '').includes('Park'));
+        if (retail) toSel.value = retail.value;
+    }
+}
+
+function posTransferRender() {
+    const tb = document.getElementById('trBatchBody');
+    const qtyEl = document.getElementById('trTotalQty');
+    if (!tb) return;
+    if (qtyEl) qtyEl.textContent = 'Total Qty: ' + _posTransferBatch.length;
+    if (!_posTransferBatch.length) {
+        tb.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);">No barcodes added yet.</td></tr>';
+        return;
+    }
+    tb.innerHTML = _posTransferBatch.map((u, i) => `
+        <tr>
+            <td><strong>${u.barcode_id}</strong></td>
+            <td>${u.design_name || u.fg_code || '—'}</td>
+            <td>${u.color || '—'}</td>
+            <td>${u.size || 'FREE'}</td>
+            <td>${u.status}</td>
+            <td>${u.store_id || '—'}</td>
+            <td>1</td>
+            <td><button class="btn btn-danger btn-sm" onclick="posTransferRemove(${i})">&times;</button></td>
+        </tr>`).join('');
+}
+
+function posTransferAddBarcode() {
+    const inp = document.getElementById('trScanInput');
+    const code = (inp.value || '').trim();
+    const msg = document.getElementById('trMsg');
+    if (!code) return;
+    inp.value = '';
+    if (_posTransferBatch.find(b => b.barcode_id === code)) { msg.textContent = 'Already in batch'; return; }
+    const fromStore = document.getElementById('trFromStore')?.value || '';
+    fetch('/api/fg-unit/lookup/' + encodeURIComponent(code), {
+        headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') }
+    }).then(r => r.json()).then(u => {
+        if (u.detail) { msg.textContent = u.detail; return; }
+        if (u.status !== 'IN_STOCK') { msg.textContent = `Unit ${u.barcode_id} is ${u.status}`; return; }
+        if (fromStore && (u.store_id || '') !== fromStore) {
+            msg.textContent = `Unit ${u.barcode_id} is in ${u.store_id || 'Master Godown (unassigned)'} — not in From Store (${fromStore})`;
+            return;
+        }
+        _posTransferBatch.push(u);
+        msg.textContent = 'Added ' + u.barcode_id;
+        posTransferRender();
+    }).catch(e => { msg.textContent = 'Lookup error: ' + e.message; });
+}
+
+function posTransferRemove(idx) {
+    _posTransferBatch.splice(idx, 1);
+    posTransferRender();
+}
+
+function posTransferClear() {
+    _posTransferBatch = [];
+    posTransferRender();
+    const msg = document.getElementById('trMsg'); if (msg) msg.textContent = '';
+}
+
+function posTransferDownloadTemplate() {
+    const csv = 'barcode\nONN-ONN-000004\nONN-ONN-000005\n';
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'stock_transfer_template.csv';
+    a.click();
+    URL.revokeObjectURL(a.href);
+}
+
+function posTransferHandleFile(input) {
+    const file = input.files && input.files[0];
+    const msg = document.getElementById('trMsg');
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+        const text = ev.target.result || '';
+        const lines = text.split(/\r?\n/).map(l => l.split(',')[0].trim()).filter(Boolean);
+        const barcodes = lines.filter(c => c.toLowerCase() !== 'barcode');
+        if (!barcodes.length) { if (msg) msg.textContent = 'No barcodes found in file'; return; }
+        const fromStore = document.getElementById('trFromStore')?.value || '';
+        let added = 0;
+        let pending = barcodes.length;
+        barcodes.forEach(code => {
+            fetch('/api/fg-unit/lookup/' + encodeURIComponent(code), {
+                headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') }
+            }).then(r => r.json()).then(u => {
+                if (u.detail) return;
+                if (u.status !== 'IN_STOCK') return;
+                if (fromStore && (u.store_id || '') !== fromStore) return;
+                if (!_posTransferBatch.find(b => b.barcode_id === u.barcode_id)) {
+                    _posTransferBatch.push(u);
+                    added++;
+                }
+            }).finally(() => {
+                pending--;
+                if (pending === 0) {
+                    posTransferRender();
+                    if (msg) msg.textContent = `Loaded ${added} barcode(s) from file`;
+                }
+            });
+        });
+    };
+    reader.readAsText(file);
+    input.value = '';
+}
+
+function posTransferDownloadForm() {
+    const from = (document.getElementById('trFromStore')?.selectedOptions[0]?.textContent || '').trim();
+    const to = (document.getElementById('trToStore')?.selectedOptions[0]?.textContent || '').trim();
+    const rows = _posTransferBatch.map((u, i) => `
+        <tr>
+            <td>${i + 1}</td>
+            <td>${u.barcode_id}</td>
+            <td>${u.design_name || u.fg_code || ''}</td>
+            <td>${u.color || ''}</td>
+            <td>${u.size || 'FREE'}</td>
+            <td>1</td>
+        </tr>`).join('');
+    const html = `<!doctype html><html><head><title>Stock Transfer Form</title>
+    <style>body{font-family:sans-serif;padding:20px;}table{width:100%;border-collapse:collapse;margin-top:12px;}th,td{border:1px solid #333;padding:6px;text-align:left;}h2{margin:0;}@media print{button{display:none;}}</style></head><body>
+    <h2>ONNerp — Stock Transfer Form</h2>
+    <div><b>From Store:</b> ${from} &nbsp;&nbsp; <b>To Store:</b> ${to}</div>
+    <div><b>Date:</b> ${new Date().toLocaleString()} &nbsp;&nbsp; <b>Total Units:</b> ${_posTransferBatch.length}</div>
+    <table><thead><tr><th>#</th><th>Barcode</th><th>Design</th><th>Color</th><th>Size</th><th>Qty</th></tr></thead><tbody>${rows}</tbody></table>
+    <p style="margin-top:24px;">Authorized By: ____________________ &nbsp;&nbsp; Received By: ____________________</p>
+    <button onclick="window.print()" style="margin-top:16px;padding:8px 16px;">Print</button>
+    </body></html>`;
+    const w = window.open('', '_blank', 'width=800,height=700');
+    if (w) { w.document.write(html); w.document.close(); }
+}
+
+async function doTransferOut() {
+    const from_store_id = document.getElementById('trFromStore').value;
+    const to_store_id = document.getElementById('trToStore').value;
+    const msg = document.getElementById('trMsg');
+    const barcodes = _posTransferBatch.map(u => u.barcode_id);
+    if (!from_store_id || !to_store_id || !barcodes.length) { msg.textContent = 'Select stores and add barcodes first'; return; }
+    try {
+        const r = await fetch('/api/pos/transfer-out', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + localStorage.getItem('access_token') },
+            body: JSON.stringify({ barcodes, from_store_id, to_store_id })
+        });
+        const d = await r.json();
+        if (!r.ok) { msg.textContent = d.detail || 'Transfer out failed'; return; }
+        msg.textContent = `Transferred out ${d.transferred_out} unit(s)`;
+        _posTransferBatch = [];
+        posTransferRender();
+        loadTransferHistory();
+        refreshDashboard();
+    } catch (e) { msg.textContent = 'Error: ' + e.message; }
+}
+
+async function loadTransferHistory() {
+    const tb = document.getElementById('trHistoryBody');
+    if (!tb) return;
+    try {
+        const r = await fetch('/api/pos/transfers', { headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') } });
+        const rows = r.ok ? await r.json() : [];
+        if (!rows.length) { tb.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);">No transfers yet.</td></tr>'; return; }
+        tb.innerHTML = rows.map(t => `
+            <tr>
+                <td><strong>${t.barcode}</strong></td>
+                <td>${t.from_store_id}</td>
+                <td>${t.to_store_id}</td>
+                <td>${t.status}</td>
+                <td>${t.scanned_out_at || '—'}</td>
+                <td>${t.scanned_in_at || '—'}</td>
+            </tr>`).join('');
+    } catch (e) { tb.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);">—</td></tr>'; }
+}
+
+async function posGrnInitPage() {
+    await _loadStoresInto('grnToStore', 'RETAIL');
+    const inp = document.getElementById('grnScanInput'); if (inp) inp.focus();
+    loadGrnHistory();
+}
+
+async function posGrnScan() {
+    const store_id = document.getElementById('grnToStore').value;
+    const inp = document.getElementById('grnScanInput');
+    const code = (inp.value || '').trim();
+    const msg = document.getElementById('grnMsg');
+    if (!store_id || !code) { msg.textContent = 'Select store and scan barcode'; return; }
+    inp.value = '';
+    try {
+        const r = await fetch('/api/pos/transfer-in', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + localStorage.getItem('access_token') },
+            body: JSON.stringify({ barcodes: [code], to_store_id: store_id })
+        });
+        const d = await r.json();
+        if (!r.ok) { msg.textContent = d.detail || 'Receive failed'; return; }
+        msg.textContent = `Received ${d.transferred_in} unit(s) at ${store_id}`;
+        loadGrnHistory();
+        refreshDashboard();
+    } catch (e) { msg.textContent = 'Error: ' + e.message; }
+}
+
+async function loadGrnHistory() {
+    const tb = document.getElementById('grnHistoryBody');
+    if (!tb) return;
+    try {
+        const r = await fetch('/api/pos/transfers?status=COMPLETED', { headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') } });
+        const rows = r.ok ? await r.json() : [];
+        if (!rows.length) { tb.innerHTML = '<tr><td colspan="3" style="text-align:center;color:var(--text-muted);">No received units yet.</td></tr>'; return; }
+        tb.innerHTML = rows.slice(0, 50).map(t => `<tr><td><strong>${t.barcode}</strong></td><td>${t.status}</td><td>${t.to_store_id}</td></tr>`).join('');
+    } catch (e) {}
+}
+
+async function posReturnInitPage() {
+    await _loadStoresInto('retStore', 'RETAIL');
+    const inp = document.getElementById('retBarcode'); if (inp) inp.focus();
+}
+
+async function doPosReturn() {
+    const store_id = document.getElementById('retStore').value;
+    const inp = document.getElementById('retBarcode');
+    const barcode = (inp.value || '').trim();
+    const msg = document.getElementById('retMsg');
+    if (!store_id || !barcode) { msg.textContent = 'Select store and scan barcode'; return; }
+    inp.value = '';
+    try {
+        const r = await fetch('/api/pos/return', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + localStorage.getItem('access_token') },
+            body: JSON.stringify({ barcode, store_id })
+        });
+        const d = await r.json();
+        if (!r.ok) { msg.textContent = d.detail || 'Return failed'; return; }
+        msg.textContent = 'Returned ' + d.barcode + ' → IN_STOCK';
+        refreshDashboard();
+    } catch (e) { msg.textContent = 'Error: ' + e.message; }
+}
+
+window._loadStoresInto = _loadStoresInto;
+window.posTransferInitPage = posTransferInitPage;
+window.posTransferRender = posTransferRender;
+window.posTransferAddBarcode = posTransferAddBarcode;
+window.posTransferRemove = posTransferRemove;
+window.posTransferClear = posTransferClear;
+window.posTransferDownloadTemplate = posTransferDownloadTemplate;
+window.posTransferHandleFile = posTransferHandleFile;
+window.posTransferDownloadForm = posTransferDownloadForm;
+window.doTransferOut = doTransferOut;
+window.loadTransferHistory = loadTransferHistory;
+window.posGrnInitPage = posGrnInitPage;
+window.posGrnScan = posGrnScan;
+window.loadGrnHistory = loadGrnHistory;
+window.posReturnInitPage = posReturnInitPage;
+window.doPosReturn = doPosReturn;

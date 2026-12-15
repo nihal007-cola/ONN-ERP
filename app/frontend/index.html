@@ -951,41 +951,107 @@ details.nav-accordion .nav-subitems .nav-item {
             </div>
         
             <!-- POS: VENDOR PO -->
-            <div class="module-content" id="module-POS_VENDOR_PO">
+            <!-- POS: STOCK TRANSFER -->
+            <div class="module-content" id="module-POS_TRANSFER">
                 <div class="content-header">
-                    <h2><i class="fas fa-file-purchase"></i> Vendor Purchase Orders</h2>
+                    <h2><i class="fas fa-exchange-alt"></i> Stock Transfer (Godown ↔ Store)</h2>
+                </div>
+                <div class="form-card" style="margin-bottom:16px;">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>From Store</label>
+                            <select id="trFromStore"></select>
+                        </div>
+                        <div class="form-group">
+                            <label>To Store</label>
+                            <select id="trToStore"></select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Scan / Enter Barcode (press Enter to add)</label>
+                        <div style="display:flex;gap:8px;">
+                            <input type="text" id="trScanInput" placeholder="ONN-ONN-000004" style="flex:1;font-size:16px;" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();posTransferAddBarcode();}">
+                            <button class="btn btn-outline" onclick="posTransferAddBarcode()"><i class="fas fa-plus"></i> Add</button>
+                        </div>
+                        <div id="trMsg" style="font-size:13px;color:#f59e0b;min-height:18px;margin-top:4px;"></div>
+                    </div>
+                    <div class="table-wrap" style="margin-top:10px;">
+                        <table class="data-table">
+                            <thead><tr><th>Barcode</th><th>Design</th><th>Color</th><th>Size</th><th>Status</th><th>Store</th><th>Qty</th><th>Action</th></tr></thead>
+                            <tbody id="trBatchBody"><tr><td colspan="8" style="text-align:center;color:var(--text-muted);">No barcodes added yet.</td></tr></tbody>
+                        </table>
+                    </div>
+                    <div style="display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:12px;flex-wrap:wrap;">
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                            <input type="file" id="trCsvFile" accept=".csv,.xlsx,.xls" style="display:none;" onchange="posTransferHandleFile(this)">
+                            <button class="btn btn-outline" onclick="document.getElementById('trCsvFile').click()"><i class="fas fa-file-upload"></i> Upload CSV/Excel</button>
+                            <button class="btn btn-outline" onclick="posTransferDownloadTemplate()"><i class="fas fa-file-download"></i> Template</button>
+                            <button class="btn btn-outline" onclick="posTransferDownloadForm()"><i class="fas fa-print"></i> Stock Transfer Form</button>
+                            <span id="trTotalQty" style="font-size:13px;color:var(--text-muted);margin-left:6px;">Total Qty: 0</span>
+                        </div>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                            <button class="btn btn-outline" onclick="posTransferClear()">Clear Batch</button>
+                            <button class="btn btn-warning" onclick="doTransferOut()"><i class="fas fa-arrow-right"></i> Transfer Out (Send)</button>
+                        </div>
+                    </div>
                 </div>
                 <div class="table-wrap">
                     <table class="data-table">
-                        <thead><tr><th>PO ID</th><th>Vendor</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead>
-                        <tbody><tr><td colspan="5" style="text-align:center;">No POs yet. Scaffolding in progress.</td></tr></tbody>
+                        <thead><tr><th>Barcode</th><th>From</th><th>To</th><th>Status</th><th>Scanned Out</th><th>Scanned In</th></tr></thead>
+                        <tbody id="trHistoryBody"><tr><td colspan="6" style="text-align:center;color:var(--text-muted);">Loading transfers...</td></tr></tbody>
                     </table>
                 </div>
             </div>
 
-            <!-- POS: GRN -->
+            <!-- POS: STORE GRN (SCAN-IN) -->
             <div class="module-content" id="module-POS_GRN">
                 <div class="content-header">
-                    <h2><i class="fas fa-clipboard-check"></i> Direct Sales GRN</h2>
+                    <h2><i class="fas fa-boxes"></i> Store GRN — Scan-In Received Stock</h2>
+                </div>
+                <div class="form-card" style="margin-bottom:16px;">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Receiving Store</label>
+                            <select id="grnToStore"></select>
+                        </div>
+                        <div class="form-group">
+                            <label>Scan / Enter In-Transit Barcode</label>
+                            <div style="display:flex;gap:8px;">
+                                <input type="text" id="grnScanInput" placeholder="ONN-ONN-000004" style="flex:1;font-size:16px;" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();posGrnScan();}">
+                                <button class="btn btn-success" onclick="posGrnScan()"><i class="fas fa-check"></i> Receive</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="grnMsg" style="font-size:13px;color:#f59e0b;min-height:18px;"></div>
                 </div>
                 <div class="table-wrap">
                     <table class="data-table">
-                        <thead><tr><th>PO ID</th><th>Vendor</th><th>Received Qty</th><th>Status</th><th>Actions</th></tr></thead>
-                        <tbody><tr><td colspan="5" style="text-align:center;">No GRNs yet. Scaffolding in progress.</td></tr></tbody>
+                        <thead><tr><th>Barcode</th><th>Status</th><th>Store</th></tr></thead>
+                        <tbody id="grnHistoryBody"><tr><td colspan="3" style="text-align:center;color:var(--text-muted);">Loading...</td></tr></tbody>
                     </table>
                 </div>
             </div>
 
-            <!-- POS: INVOICING -->
-            <div class="module-content" id="module-POS_INVOICING">
+            <!-- POS: RETURNS -->
+            <div class="module-content" id="module-POS_RETURNS">
                 <div class="content-header">
-                    <h2><i class="fas fa-receipt"></i> B2B / B2C Invoicing</h2>
+                    <h2><i class="fas fa-undo"></i> POS Returns &amp; Exchanges</h2>
                 </div>
-                <div class="table-wrap">
-                    <table class="data-table">
-                        <thead><tr><th>Invoice #</th><th>Buyer</th><th>Total</th><th>Status</th><th>Actions</th></tr></thead>
-                        <tbody><tr><td colspan="5" style="text-align:center;">No invoices yet. Scaffolding in progress.</td></tr></tbody>
-                    </table>
+                <div class="form-card">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Store</label>
+                            <select id="retStore"></select>
+                        </div>
+                        <div class="form-group">
+                            <label>Scan Sold Barcode to Return</label>
+                            <div style="display:flex;gap:8px;">
+                                <input type="text" id="retBarcode" placeholder="ONN-ONN-000002" style="flex:1;font-size:16px;" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();doPosReturn();}">
+                                <button class="btn btn-danger" onclick="doPosReturn()"><i class="fas fa-undo"></i> Return</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="retMsg" style="font-size:13px;color:#f59e0b;min-height:18px;"></div>
                 </div>
             </div>
 </main>
@@ -1984,7 +2050,7 @@ details.nav-accordion .nav-subitems .nav-item {
 
     <!-- Scripts -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-    <script src="/static/js/app.js?v=52"></script>
+    <script src="/static/js/app.js?v=58"></script>
     <script>
         function logout() {
             localStorage.removeItem("access_token");
@@ -2173,6 +2239,74 @@ details.nav-accordion .nav-subitems .nav-item {
             <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px;">
                 <button class="btn btn-outline" onclick="closeModal('addStoreUserModal')">Cancel</button>
                 <button class="btn btn-primary" onclick="saveNewStoreUser()">Save User</button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- POS Stock Transfer Modal -->
+    <div class="modal" id="posTransferModal">
+        <div class="modal-box" style="max-width:480px;">
+            <button class="modal-close" onclick="closeModal('posTransferModal')">&times;</button>
+            <h2><i class="fas fa-exchange-alt"></i> Stock Transfer</h2>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>From Store</label>
+                    <select id="trFromStore"></select>
+                </div>
+                <div class="form-group">
+                    <label>To Store</label>
+                    <select id="trToStore"></select>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Barcodes (comma or newline separated)</label>
+                <textarea id="trBarcodes" rows="3" placeholder="ONN-ONN-000004, ONN-ONN-000005" style="width:100%;background:var(--bg-input);color:var(--text-primary);border:1px solid var(--border-color);border-radius:6px;padding:8px;"></textarea>
+            </div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+                <button class="btn btn-outline" onclick="closeModal('posTransferModal')">Cancel</button>
+                <button class="btn btn-warning" onclick="doTransferOut()">1. Transfer Out</button>
+                <button class="btn btn-success" onclick="doTransferIn()">2. Transfer In</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- POS Store GRN Modal -->
+    <div class="modal" id="posGrnModal">
+        <div class="modal-box" style="max-width:440px;">
+            <button class="modal-close" onclick="closeModal('posGrnModal')">&times;</button>
+            <h2><i class="fas fa-boxes"></i> Store GRN (Scan-In)</h2>
+            <div class="form-group">
+                <label>Receive Into Store</label>
+                <select id="grnToStore"></select>
+            </div>
+            <div class="form-group">
+                <label>Barcodes In Transit (comma or newline separated)</label>
+                <textarea id="grnBarcodes" rows="3" placeholder="ONN-ONN-000004" style="width:100%;background:var(--bg-input);color:var(--text-primary);border:1px solid var(--border-color);border-radius:6px;padding:8px;"></textarea>
+            </div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+                <button class="btn btn-outline" onclick="closeModal('posGrnModal')">Cancel</button>
+                <button class="btn btn-success" onclick="doStoreGrn()">Confirm GRN</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- POS Return Modal -->
+    <div class="modal" id="posReturnModal">
+        <div class="modal-box" style="max-width:420px;">
+            <button class="modal-close" onclick="closeModal('posReturnModal')">&times;</button>
+            <h2><i class="fas fa-undo"></i> POS Return</h2>
+            <div class="form-group">
+                <label>Store</label>
+                <select id="retStore"></select>
+            </div>
+            <div class="form-group">
+                <label>Sold Barcode</label>
+                <input type="text" id="retBarcode" placeholder="ONN-ONN-000002">
+            </div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+                <button class="btn btn-outline" onclick="closeModal('posReturnModal')">Cancel</button>
+                <button class="btn btn-danger" onclick="doPosReturn()">Return to Stock</button>
             </div>
         </div>
     </div>

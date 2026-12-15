@@ -249,6 +249,7 @@ def lookup_unit(code: str, db: Session = Depends(get_db), business_id: str = Dep
         "fg_code": fg.fg_code if fg else "",
         "design_name": fg.design_name if fg else "",
         "color": fg.color if fg else "",
+        "size": (getattr(fg, "size", None) or "FREE") if fg else "FREE",
         "unit_price": price,
     }
 
@@ -289,3 +290,16 @@ def pos_return(body: ReturnIn, db: Session = Depends(get_db), user: User = Depen
     ))
     db.commit()
     return {"success": True, "barcode": unit.barcode_id, "status": unit.status}
+
+
+@router.get("/pos/transfers")
+def list_transfers(status: str | None = None, db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    q = db.query(StockTransfer).filter(StockTransfer.business_id == business_id)
+    if status:
+        q = q.filter(StockTransfer.status == status)
+    rows = q.order_by(StockTransfer.id.desc()).limit(100).all()
+    return [{
+        "id": r.id, "barcode": r.barcode, "from_store_id": r.from_store_id, "to_store_id": r.to_store_id,
+        "status": r.status, "scanned_out_at": r.scanned_out_at.isoformat() if r.scanned_out_at else None,
+        "scanned_in_at": r.scanned_in_at.isoformat() if r.scanned_in_at else None,
+    } for r in rows]
