@@ -18,12 +18,12 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
 from ...db.database import get_db
-from ...models import Business, User
+from ...models import Business, User, Store
 from ...security.auth import get_current_user, hash_password
 
 router = APIRouter(prefix="/api/users", tags=["Users"])
 
-VALID_ROLES = ("admin", "manager", "viewer")
+VALID_ROLES = ("admin", "manager", "viewer", "manufacturing", "retail", "cashier", "store_manager", "hr", "accounts", "platform_admin")
 
 
 def _require_platform_admin(current_user: User = Depends(get_current_user)) -> User:
@@ -40,6 +40,7 @@ def _serialize(u: User) -> dict:
         "full_name": u.full_name,
         "role": u.role,
         "business_id": u.business_id,
+        "store_id": getattr(u, "store_id", None),
         "is_active": bool(u.is_active),
         "last_login": u.last_login.isoformat() if u.last_login else None,
         "created_at": u.created_at.isoformat() if u.created_at else None,
@@ -54,6 +55,7 @@ class UserCreate(BaseModel):
     full_name: Optional[str] = None
     role: str = "viewer"
     business_id: Optional[str] = None  # NULL = platform admin
+    store_id: Optional[str] = None
 
 
 class UserUpdate(BaseModel):
@@ -61,6 +63,7 @@ class UserUpdate(BaseModel):
     role: Optional[str] = None
     is_active: Optional[bool] = None
     password: Optional[str] = None
+    store_id: Optional[str] = None
 
 
 # ---------- Endpoints ----------
@@ -108,6 +111,18 @@ def create_user(
     if existing:
         raise HTTPException(status_code=409, detail="A user with this email already exists in this business")
 
+    store_id = body.store_id
+    if isinstance(store_id, str) and store_id.strip() == "":
+        store_id = None
+    if store_id is not None:
+        if not business_id:
+            raise HTTPException(status_code=400, detail="store_id requires business_id")
+        st = db.query(Store).filter(Store.id == store_id, Store.business_id == business_id).first()
+        if not st:
+            raise HTTPException(status_code=404, detail="Store not found for this business")
+    elif role in ("retail", "cashier", "store_manager"):
+        raise HTTPException(status_code=400, detail="Store-scoped role requires store_id")
+
     u = User(
         email=email,
         password_hash=hash_password(body.password),
@@ -115,6 +130,7 @@ def create_user(
         role=role,
         is_active=True,
         business_id=business_id,
+        store_id=store_id,
     )
     db.add(u)
     db.commit()

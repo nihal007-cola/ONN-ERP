@@ -59,20 +59,30 @@ class StoreIn(BaseModel):
     name: str
     type: str = "RETAIL"  # WAREHOUSE | GODOWN | RETAIL | POS
     address: Optional[str] = None
+    business_id: Optional[str] = None
 
 @router.get("/stores")
-def list_stores(db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
-    rows = db.query(Store).filter(Store.business_id == business_id, Store.is_active == True).all()
+def list_stores(business_id: str | None = None, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    # platform admin may query any tenant's stores via ?business_id=...
+    if user.business_id == 'BIZ-SYS-001' and business_id:
+        bid = business_id
+    else:
+        bid = user.business_id
+    rows = db.query(Store).filter(Store.business_id == bid, Store.is_active == True).all()
     return [{"id": r.id, "name": r.name, "type": r.type, "address": r.address, "is_active": r.is_active} for r in rows]
 
 @router.post("/stores")
-def create_store(body: StoreIn, db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
-    sid = body.id or f"ST-{body.name[:4].upper()}-{len(db.query(Store).filter(Store.business_id == business_id).all())+1:03d}"
+def create_store(body: StoreIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    # platform admin can create for a chosen tenant; otherwise use caller's tenant
+    target_biz = body.business_id if (user.business_id == 'BIZ-SYS-001' and body.business_id) else user.business_id
+    if not target_biz:
+        raise HTTPException(400, "business_id required")
+    sid = body.id or f"ST-{body.name[:4].upper()}-{len(db.query(Store).filter(Store.business_id == target_biz).all())+1:03d}"
     if db.query(Store).filter(Store.id == sid).first():
         raise HTTPException(409, "Store id already exists")
-    st = Store(id=sid, business_id=business_id, name=body.name, type=body.type, address=body.address, is_active=True)
+    st = Store(id=sid, business_id=target_biz, name=body.name, type=body.type, address=body.address, is_active=True)
     db.add(st); db.commit(); db.refresh(st)
-    return {"id": st.id, "name": st.name, "type": st.type}
+    return {"id": st.id, "name": st.name, "type": st.type, "business_id": st.business_id}
 
 # ---------- Stock Transfers ----------
 class TransferOutIn(BaseModel):

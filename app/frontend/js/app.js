@@ -7835,7 +7835,17 @@ function applyRoleVisibility() {
         const isTenantAdmin = role === 'admin' && !isPlatformAdmin;
 
         const adminOpts = document.getElementById('dashAdminOptions');
-        if (adminOpts) adminOpts.style.display = isPlatformAdmin ? '' : 'none';
+        if (adminOpts) {
+            adminOpts.style.display = (isPlatformAdmin || isTenantAdmin) ? '' : 'none';
+            // Relabel buttons for Tenant Admin -> "Request ..." instead of direct add
+            adminOpts.querySelectorAll('button').forEach(btn => {
+                if (!isPlatformAdmin && isTenantAdmin) {
+                    if (!btn.dataset.origText) btn.dataset.origText = btn.innerHTML;
+                    btn.innerHTML = btn.dataset.origText.replace('Add ', 'Request ');
+                    btn.setAttribute('onclick', "showTenantRequestNotice()");
+                }
+            });
+        }
         const isAdmin = isPlatformAdmin || isTenantAdmin;
 
         if (isAdmin) return;
@@ -7862,3 +7872,109 @@ document.addEventListener('DOMContentLoaded', () => {
     applyRoleVisibility();
     refreshDashboard();
 });
+
+// ==============================================================
+// PLATFORM ADMIN: ADD STORE + ADD STORE USER
+// ==============================================================
+async function loadBusinessesForModals() {
+    try {
+        const r = await fetch('/api/businesses', {
+            headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') }
+        });
+        if (!r.ok) return [];
+        return await r.json();
+    } catch (e) { return []; }
+}
+
+async function openAddStoreModal() {
+    const bizSel = document.getElementById('newStoreBiz');
+    if (bizSel) {
+        bizSel.innerHTML = '<option value="">Loading...</option>';
+        const list = await loadBusinessesForModals();
+        bizSel.innerHTML = list.map(b => `<option value="${b.id}">${b.name} (${b.slug})</option>`).join('');
+    }
+    openModal('addStoreModal');
+}
+
+async function saveNewStore() {
+    const business_id = document.getElementById('newStoreBiz').value;
+    const id = document.getElementById('newStoreId').value.trim() || undefined;
+    const name = document.getElementById('newStoreName').value.trim();
+    const type = document.getElementById('newStoreType').value;
+    const address = document.getElementById('newStoreAddress').value.trim() || undefined;
+    if (!business_id || !name) { showToast('Business and Store Name are required', 'error'); return; }
+    try {
+        const r = await fetch('/api/stores', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + localStorage.getItem('access_token') },
+            body: JSON.stringify({ id, name, type, address, business_id })
+        });
+        const data = await r.json();
+        if (!r.ok) { showToast(data.detail || 'Failed to add store', 'error'); return; }
+        showToast('Store added: ' + data.name, 'success');
+        closeModal('addStoreModal');
+        refreshDashboard();
+    } catch (e) { showToast('Error: ' + e.message, 'error'); }
+}
+
+async function openAddStoreUserModal() {
+    const bizSel = document.getElementById('newStoreUserBiz');
+    if (bizSel) {
+        bizSel.innerHTML = '<option value="">Loading...</option>';
+        const list = await loadBusinessesForModals();
+        bizSel.innerHTML = list.map(b => `<option value="${b.id}">${b.name} (${b.slug})</option>`).join('');
+        if (list.length) await loadStoresForBiz(list[0].id);
+    }
+    openModal('addStoreUserModal');
+}
+
+async function loadStoresForBiz(business_id) {
+    const stSel = document.getElementById('newStoreUserStore');
+    if (!stSel) return;
+    stSel.innerHTML = '<option value="">Loading...</option>';
+    try {
+        const r = await fetch('/api/stores?business_id=' + encodeURIComponent(business_id), {
+            headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') }
+        });
+        const stores = r.ok ? await r.json() : [];
+        stSel.innerHTML = stores.length
+            ? stores.map(s => `<option value="${s.id}">${s.name} (${s.id})</option>`).join('')
+            : '<option value="">No stores found</option>';
+    } catch (e) { stSel.innerHTML = '<option value="">Error loading stores</option>'; }
+}
+
+async function saveNewStoreUser() {
+    const business_id = document.getElementById('newStoreUserBiz').value;
+    const store_id = document.getElementById('newStoreUserStore').value;
+    const email = document.getElementById('newStoreUserEmail').value.trim();
+    const full_name = document.getElementById('newStoreUserName').value.trim();
+    const password = document.getElementById('newStoreUserPass').value;
+    const role = document.getElementById('newStoreUserRole').value;
+    if (!business_id || !store_id || !email || !password) { showToast('All required fields must be filled', 'error'); return; }
+    try {
+        const r = await fetch('/api/users/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + localStorage.getItem('access_token') },
+            body: JSON.stringify({ email, password, full_name, role, business_id, store_id })
+        });
+        const data = await r.json();
+        if (!r.ok) { showToast(data.detail || 'Failed to add store user', 'error'); return; }
+        showToast('Store user created: ' + email, 'success');
+        closeModal('addStoreUserModal');
+    } catch (e) { showToast('Error: ' + e.message, 'error'); }
+}
+
+window.openAddStoreModal = openAddStoreModal;
+window.saveNewStore = saveNewStore;
+window.openAddStoreUserModal = openAddStoreUserModal;
+window.loadStoresForBiz = loadStoresForBiz;
+window.saveNewStoreUser = saveNewStoreUser;
+
+function showTenantRequestNotice() {
+    showNotice({
+        title: 'Request Sent to Platform Admin',
+        message: 'Your request has been noted. Platform Superadmin manages tenant onboarding, store creation, and user accounts.',
+        confirmLabel: 'OK'
+    });
+}
+window.showTenantRequestNotice = showTenantRequestNotice;

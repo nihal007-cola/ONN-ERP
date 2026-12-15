@@ -271,3 +271,22 @@ curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8020/api/utils/dashbo
 - **M6 (Store Transfers):** 🟡 Backend APIs done; **UI pending**
 - **M7 (POS):** 🟡 Backend + ERPNext bridge done; **`pos.html` PWA frontend pending**
 - **Next immediate step:** Build **Purchase (FG)** backend (`purchase.py`: Vendor PO → Purchase GRN → mint `fg_units` with `source='PURCHASE'`, `store_id=None`) + seed `FG_SUPPLIER` party for `BIZ-ONN-001`.
+
+
+### Post-Checkpoint Additions (2026-12-15)
+- **Purchase (FG) backend built & verified:**
+  - Tables: `fg_purchase_orders`, `fg_purchase_lines`
+  - Router `api/v1/purchase.py`:
+    - `GET /api/purchase/vendors` (lists `FG_SUPPLIER` parties)
+    - `POST /api/purchase/po` (create Vendor PO)
+    - `GET /api/purchase/pos`
+    - `POST /api/purchase/grn` (receive qty → mints `fg_units` `source='PURCHASE'`, updates PO status, pushes ERPNext `Purchase Receipt`)
+  - Seeded `SUP-FG-001` (`Sharma Garments`, `FG_SUPPLIER`) in `master_data` for `BIZ-ONN-001`, and matched Supplier in ERPNext (`Apparel Vendors` leaf Supplier Group).
+  - Verified end-to-end: PO #2 → GRN minted 2 units + ERPNext `MAT-PRE-2026-00001`. Dashboard godown count updated to 4.
+- **Platform-only Store & Store User creation:**
+  - `users.py` extended: `VALID_ROLES` includes `manufacturing`, `retail`, `cashier`, `store_manager`, `hr`, `accounts`, `platform_admin`; `store_id` field added to schemas + validation (store-scoped roles require a valid `store_id` belonging to the tenant).
+  - `pos.py` `GET /api/stores` supports `?business_id=` for Platform Admin; `POST /api/stores` accepts `business_id` from Platform Admin.
+  - Dashboard `dashAdminOptions` card:
+    - Platform Admin (`BIZ-SYS-001`): Add Business / Add User / Add Store / Add Store User (modals built).
+    - Tenant Admin: same buttons relabelled **Request ...** → opens request notice (Platform Superadmin does actual onboarding).
+  - Cache-buster bumped to `app.js?v=52`.
