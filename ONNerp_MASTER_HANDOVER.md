@@ -290,3 +290,35 @@ curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8020/api/utils/dashbo
     - Platform Admin (`BIZ-SYS-001`): Add Business / Add User / Add Store / Add Store User (modals built).
     - Tenant Admin: same buttons relabelled **Request ...** → opens request notice (Platform Superadmin does actual onboarding).
   - Cache-buster bumped to `app.js?v=52`.
+
+
+### POS Frontend + Full ERPNext Bridge — COMPLETED (2026-12-16)
+
+#### POS frontend built
+- `app/frontend/pos.html` — standalone POS screen (dark theme DNA from `style.css`, touch-responsive via `@media (pointer: coarse)`), served at `/pos` and `/pos.html`.
+- `app/frontend/js/pos.js` — scan lookup, cart, session open/close, multi-tender payment modal, offline `localStorage` queue + sync, return flow, thermal receipt print.
+- New backend endpoints added to `api/v1/pos.py`:
+  - `GET /api/fg-unit/lookup/{code}` (barcode OR scan_token → unit + SKU + price)
+  - `GET /api/pos/session/current?store_id=...`
+  - `POST /api/pos/return`
+
+#### ERPNext bridge — now truly end-to-end (submitted docs)
+- `erpnext/client.py`: added `submit_doc(doctype, name)` (fetches doc, sets `docstatus=1`, calls `frappe.client.submit` with JSON doc).
+- `pos_sale` in `pos.py`: creates **Sales Invoice** with `selling_price_list`, `price_list_currency`, `plc_conversion_rate`, then **auto-submits** it.
+- `purchase.py` GRN: creates **Purchase Receipt**, then **auto-submits** it.
+- Verified in ERPNext:
+  - Purchase Receipt `MAT-PRE-2026-00001` — `docstatus: 1`
+  - Sales Invoices `ACC-SINV-2026-00001`, `ACC-SINV-2026-00002` — `docstatus: 1`
+
+#### ERPNext site bootstrap (required prerequisites seeded via API on `onnerp.local`)
+1. `Warehouse Type`: Transit, Default
+2. `Company`: `ONN Apparel` (abbr `ONNA`, INR, India) → auto-creates default warehouses (`Stores - ONNA`, `Finished Goods - ONNA`, etc.)
+3. `Supplier Group`: `All Supplier Groups` (group), `Apparel Vendors` (leaf)
+4. `Supplier`: `Sharma Garments` (group `Apparel Vendors`)
+5. `Customer Group`: `All Customer Groups` (group), `Retail` (leaf)
+6. `Territory`: `All Territories` (group); Customer updated with group/territory/INR
+7. `Item`: `FG-TEST-001` (stock item, UOM Nos)
+8. `Customer`: `Walk-in Customer` (group `Retail`, territory `All Territories`)
+9. `Price List`: `Standard Selling` (INR) + `Item Price` ₹499 for `FG-TEST-001`
+10. `Fiscal Year`: `2026-2027` (2026-04-01 → 2027-03-31)
+11. `Party Type`: `Customer → Receivable`, `Supplier → Payable`
