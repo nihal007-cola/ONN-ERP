@@ -163,6 +163,11 @@ async function addUnitByCode(code) {
             showPosMsg(`Unit ${u.barcode_id} is ${u.status} — cannot sell`, true);
             return;
         }
+        if (POS.storeId && (u.store_id || '') !== POS.storeId) {
+            const where = u.store_id || 'Master Godown';
+            showPosMsg(`Unit ${u.barcode_id} is at ${where}, not this store (${POS.storeId}). Transfer it first.`, true);
+            return;
+        }
         if (POS.cart.find(c => c.barcode_id === u.barcode_id)) {
             showPosMsg('Already in cart', true);
             return;
