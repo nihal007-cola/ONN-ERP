@@ -138,8 +138,24 @@ async function scanUnit() {
     await addUnitByCode(code);
 }
 
-async function addUnitByCode(code) {
+function _normalizeScanCode(code) {
     code = (code || '').trim();
+    if (!code) return '';
+    // QR payload is a full URL: https://<host>/s/<scan_token> — extract the token.
+    if (/^https?:\/\//i.test(code)) {
+        try {
+            const u = new URL(code);
+            const segs = u.pathname.split('/').filter(Boolean);
+            if (segs.length) return decodeURIComponent(segs[segs.length - 1]);
+        } catch (e) { /* fall through */ }
+        const m = code.match(/\/s\/([A-Za-z0-9_-]+)/);
+        if (m) return m[1];
+    }
+    return code;
+}
+
+async function addUnitByCode(code) {
+    code = _normalizeScanCode(code);
     if (!code) return;
     try {
         const u = await posApi('/fg-unit/lookup/' + encodeURIComponent(code));
