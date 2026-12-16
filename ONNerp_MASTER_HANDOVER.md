@@ -362,3 +362,68 @@ curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8020/api/utils/dashbo
 ```bash
 cd ~/ONNerp && docker compose ps --format "table {{.Name}}\t{{.Status}}" && git log --oneline -5 && tail -80 ONNerp_MASTER_HANDOVER.md
 ```
+
+---
+
+## 14. SESSION CHECKPOINT — 2026-12-16 (Part 2) — LABELS, SCAN-TO-ADD, SHIPPING-READY SPEC
+
+### 14.1 Completed & Pushed This Session
+1. **Per-store ERPNext warehouse mapping verified (`d738219`):**
+   - `transfer_out` creates submitted `Material Transfer` Stock Entry with `"purpose": "Material Transfer"` (required explicitly in v15 REST or ERPNext stores `Material Issue` and drops `t_warehouse`).
+   - Verified chain: Purchase Receipt (`Master Godown - ONNA`) → Material Transfer Stock Entry (`Master Godown - ONNA` → `Park Street Store - ONNA`) → Sales Invoice (`Park Street Store - ONNA`, `docstatus: 1`).
+2. **Priority 3 — Barcode Print Labels UI & Dual-Code Exports (`7ea397d`):**
+   - `SCAN_BASE_URL` wired via `.env` → `Settings.scan_base_url` → QR payload (`{SCAN_BASE_URL}/s/{scan_token}`).
+   - Added `reportlab==4.2.5` to `requirements.txt`.
+   - New backend router `app/backend/app/api/v1/labels.py` mounted at `/api` in `main.py`:
+     - `GET /api/fg-unit/labels/batch` — filter by `status`, `sku` (matches `MasterFG.fg_code` OR `FGUnit.barcode_id`), `store`, `order`, `limit`.
+     - `POST /api/fg-unit/labels/pdf` — layouts `A4_GRID` (3×8), `THERMAL_58`, `THERMAL_80`, `LABEL_50X25`.
+     - `POST /api/fg-unit/labels/zpl` — raw Zebra ZPL (`^BQN,2,2` QR + `^BCN,70` Code128).
+     - `POST /api/fg-unit/labels/csv` — CSV for Dymo/Brother/Excel.
+   - **Dual-code label spec locked (Plan B):** QR (`^BQ` / PIL) + Code128 (`^BC` / `reportlab.graphics.barcode.code128` via `bar.drawOn(c, ...)`) side by side.
+   - **Immutable-only print rule:** Physical label prints ONLY permanent facts (`barcode_id`, QR code, design name, color, size, SKU `fg_code`, company/GSTIN footer). **Never** print mutable `Source`, `Status`, or `Warehouse` — live location/status is queried by scanning the permanent token.
+   - Print Labels UI (`module-LABELS` in `index.html` + `labelPrint*` in `app.js`).
+3. **POS Scan-to-Add (`1b93fed`, `21fd211`):**
+   - `pos.html` + `pos.js` (`pos.js?v=6`):
+     - Keyboard-wedge scanner: document-level rapid-keystroke buffer (`>=6` chars, `<200ms` gap, Enter terminates) auto-resolves without requiring `#scanInput` focus.
+     - Camera scanner modal: native `BarcodeDetector` first, vendored `html5-qrcode@2.3.8` fallback (`app/frontend/js/vendor/html5-qrcode.min.js`).
+     - Full QR URL normalization (`_normalizeScanCode`: `https://.../s/{token}` → `{token}`).
+     - Duplicate scan in cart rejected (`Already in cart`).
+     - Wrong-store / godown (`store_id = NULL`) scan rejected (`Transfer it first`); per-line remove (`removeCartItem`) verified.
+
+### 14.2 Locked Workflow Rule
+- **UI verification is deferred and batched at the very end in one go.** During builds, verify backend/API/syntax programmatically (curl, python, `node --check`), commit & push per verified step, and run the full browser/UI click-through pass once at the end.
+
+### 14.3 Shipping-Ready Product Goal (Ginesys Parity — Build Now, Not Deferred)
+ONNerp POS must ship complete with full Ginesys-parity features in one continuous build:
+1. **Pricing & Indian GST Core:**
+   - Fix ₹0.00 lookup price: resolve selling price from ERPNext `Item Price` (`Standard Selling`) by `fg_code` (fallback to `MasterFG` if local price exists).
+   - ERPNext HSN codes + GST tax templates (CGST/SGST intra-state vs IGST inter-state, apparel slab rules, round-off).
+   - Full tax breakup (taxable value, CGST, SGST, IGST, round-off, grand total) stored on `pos_orders`/`pos_order_lines`, printed on receipt, and submitted on ERPNext Sales Invoice.
+   - Discounts: line-level (% or ₹), bill-level, manager role check; persisted in DB.
+   - Per-store GST-compliant invoice numbering series (e.g. `ST-RETAIL-01/2026-27/0001`).
+   - Optional customer capture per bill (walk-in default; name/phone/GSTIN for B2B).
+2. **POS v2 / Ginesys Parity:**
+   - Promotions/offers engine (%, flat, category, coupon, BOGO, date-windowed) evaluated at cart time.
+   - Gift vouchers / store credit (issue, partial/full redeem, balance tracking).
+   - Returns / exchanges: scan bill or barcode → credit note in ERPNext + `FGUnit.status` flip.
+   - Multi-tender split payments: Cash, Card EDC, UPI, Wallet, Gift Voucher, Credit/Khata, EMI.
+   - Layaways / BOPIS reservations.
+   - Cashier shift management: cash reconciliation, denomination count, X/Z shift reports.
+   - e-Invoice IRN integration (when enabled) + printable GST/e-invoice QR.
+   - Customer loyalty points (confirm if included in Ginesys parity).
+3. **Omnichannel:**
+   - Store as fulfillment node: check stock across all stores/godowns on scan; ship-from-store / endless-aisle transfer flow.
+   - BOPIS (Buy Online Pick Up In Store) release via POS scan.
+   - Cross-store returns via original invoice.
+   - Unified stock visibility across stores + channel tag on `pos_orders` (`STORE`, `ONLINE`, `BOPIS`).
+4. **Reports, ERPNext Truth & Tally Bridge:**
+   - Daily/shift sales, GST/HSN summary (GSTR-1 ready), item-wise, store-wise, cashier-wise reports.
+   - Tally Bridge (`app/tally/`) XML voucher export (Sales, Credit Notes, Stock Transfers, Purchases).
+   - Reproducible seed script (`app/ops/scripts/seed_dev.py`) for ERPNext tax/HSN/items + ONNerp stores/users.
+
+### 14.4 Decisions to Lock Before Writing Billing Code
+- GST/HSN rates: per-Item in ERPNext (`HSN` + tax rate), no hardcoding in POS.
+- CGST/SGST default for West Bengal intra-state; IGST when customer GSTIN/state differs.
+- Discount authority: cashier vs manager role rule.
+- Customer capture: optional per bill (walk-in default).
+- Loyalty points & e-Invoice IRN: include in shipping scope (confirm toggle).
