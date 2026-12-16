@@ -45,7 +45,8 @@ def unit_qr_png(barcode_id: str, db: Session = Depends(get_db)):
     if not unit:
         raise HTTPException(404, "Unit not found")
     import qrcode
-    base = "https://onnerp.officesofnawnitnihal.com"
+    from ...core.config import settings
+    base = (settings.scan_base_url or "https://onnerp.officesofnawnitnihal.com").rstrip("/")
     url = f"{base}/s/{unit.scan_token}"
     img = qrcode.make(url)
     buf = io.BytesIO()
