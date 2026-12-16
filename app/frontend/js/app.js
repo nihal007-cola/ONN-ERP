@@ -5225,7 +5225,7 @@ async function refreshRMInventory() {
     console.log("[FIND] refreshRMInventory called");
     showToast("Loading RM Inventory...", "info");
     try {
-        const response = await fetch("/master/inventory/", {
+        const response = await fetch("/api/master/inventory/", {
             headers: { "Authorization": "Bearer " + localStorage.getItem("access_token") }
         });
         if (!response.ok) throw new Error("Failed to load RM Inventory");
@@ -6650,7 +6650,7 @@ console.log('[OK] ONN Apparel Production ERP v3.0 - All functions exposed global
     const tb = document.getElementById("approvalOrderBody");
     if (!tb) return;
     try {
-        const response = await fetch("/approval/orders", {
+        const response = await fetch("/api/approval/orders", {
             headers: { "Authorization": "Bearer " + localStorage.getItem("access_token") }
         });
         if (!response.ok) throw new Error("Failed to load approval orders");
@@ -6698,7 +6698,7 @@ async function openCostingApprovalModal(orderId) {
     document.getElementById("caTotalCostSummary").innerHTML = "Total Cost: Loading...";
 
     try {
-        const response = await fetch("/approval/order/" + orderId, {
+        const response = await fetch("/api/approval/order/" + orderId, {
             headers: { "Authorization": "Bearer " + localStorage.getItem("access_token") }
         });
         if (!response.ok) throw new Error("Failed to load approval details");
@@ -6887,7 +6887,7 @@ async function viewRMMaterials(orderId) {
     showToast("Loading materials for " + orderId + "...", "info");
     try {
         // Fetch inventory items
-        var invResponse = await fetch("/master/inventory/", {
+        var invResponse = await fetch("/api/master/inventory/", {
             headers: { "Authorization": "Bearer " + localStorage.getItem("access_token") }
         });
         var inventoryItems = await invResponse.json();
