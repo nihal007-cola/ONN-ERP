@@ -351,6 +351,7 @@ details.nav-accordion .nav-subitems .nav-item {
                         <div class="nav-item" data-module="POS_GRN"><i class="fas fa-boxes"></i> <span>Store GRN</span></div>
                         <div class="nav-item" data-module="POS_BILLING"><i class="fas fa-cash-register"></i> <span>POS Billing</span></div>
                         <div class="nav-item" data-module="POS_RETURNS"><i class="fas fa-undo"></i> <span>Returns</span></div>
+                        <div class="nav-item" data-module="LABELS"><i class="fas fa-qrcode"></i> <span>Print Labels</span></div>
                     </div>
                 </details>
 
@@ -1000,6 +1001,79 @@ details.nav-accordion .nav-subitems .nav-item {
                         <thead><tr><th>Barcode</th><th>From</th><th>To</th><th>Status</th><th>Scanned Out</th><th>Scanned In</th></tr></thead>
                         <tbody id="trHistoryBody"><tr><td colspan="6" style="text-align:center;color:var(--text-muted);">Loading transfers...</td></tr></tbody>
                     </table>
+                </div>
+            </div>
+
+            <!-- LABELS: PRINT BARCODE / QR LABELS -->
+            <div class="module-content" id="module-LABELS">
+                <div class="content-header">
+                    <h2><i class="fas fa-qrcode"></i> Print Labels (Barcode / QR)</h2>
+                </div>
+                <div class="form-card" style="margin-bottom:16px;">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Status</label>
+                            <select id="lblStatusFilter">
+                                <option value="IN_STOCK">IN_STOCK</option>
+                                <option value="">All</option>
+                                <option value="SOLD">SOLD</option>
+                                <option value="IN_TRANSIT">IN_TRANSIT</option>
+                                <option value="RETURNED">RETURNED</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>SKU (FG Code)</label>
+                            <input type="text" id="lblSkuFilter" placeholder="FG-TEST-001" autocomplete="off">
+                        </div>
+                        <div class="form-group">
+                            <label>Store</label>
+                            <select id="lblStoreFilter"><option value="">All stores</option></select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Buyer Order ID</label>
+                            <input type="text" id="lblOrderFilter" placeholder="(optional)" autocomplete="off">
+                        </div>
+                        <div class="form-group">
+                            <label>Limit</label>
+                            <input type="number" id="lblLimitFilter" value="200" min="1" max="1000">
+                        </div>
+                        <div class="form-group" style="align-self:flex-end;">
+                            <button class="btn btn-primary" onclick="labelPrintLoad()"><i class="fas fa-search"></i> Load Units</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="table-wrap" style="margin-bottom:16px;">
+                    <table class="data-table">
+                        <thead><tr>
+                            <th><input type="checkbox" id="lblSelectAll" onchange="labelPrintToggleAll(this.checked)"></th>
+                            <th>Barcode</th><th>Design</th><th>Color</th><th>Size</th><th>SKU</th><th>Status</th><th>Warehouse</th>
+                        </tr></thead>
+                        <tbody id="lblUnitsBody"><tr><td colspan="8" style="text-align:center;color:var(--text-muted);">Click "Load Units" to fetch candidates.</td></tr></tbody>
+                    </table>
+                </div>
+                <div class="form-card">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>PDF Layout</label>
+                            <select id="lblLayout">
+                                <option value="A4_GRID">A4 Grid (3×8 labels/page)</option>
+                                <option value="THERMAL_58">Thermal 58mm</option>
+                                <option value="THERMAL_80">Thermal 80mm</option>
+                                <option value="LABEL_50X25">Label 50×25mm</option>
+                            </select>
+                        </div>
+                        <div class="form-group" style="align-self:flex-end;">
+                            <span id="lblSelectedCount" style="font-size:13px;color:var(--text-muted);">Selected: 0</span>
+                        </div>
+                    </div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+                        <button class="btn btn-primary" onclick="labelPrintExport('pdf')"><i class="fas fa-file-pdf"></i> Download PDF</button>
+                        <button class="btn btn-outline" onclick="labelPrintExport('zpl')"><i class="fas fa-print"></i> Download ZPL</button>
+                        <button class="btn btn-outline" onclick="labelPrintExport('csv')"><i class="fas fa-file-csv"></i> Download CSV</button>
+                    </div>
+                    <div id="lblMsg" style="font-size:13px;color:#f59e0b;min-height:18px;margin-top:6px;"></div>
                 </div>
             </div>
 
@@ -2050,7 +2124,7 @@ details.nav-accordion .nav-subitems .nav-item {
 
     <!-- Scripts -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-    <script src="/static/js/app.js?v=60"></script>
+    <script src="/static/js/app.js?v=62"></script>
     <script>
         function logout() {
             localStorage.removeItem("access_token");

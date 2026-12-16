@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     company_state: str = "West Bengal"
     workflow: str = "BUYER_ORDER,BOM,MATERIAL_REQUIREMENT,RM_ORDER,GRN,ISSUE_RM,LIFECYCLE"
     app_name: str = "ONNerp"
+    scan_base_url: str = "https://onnerp.officesofnawnitnihal.com"
     cors_origin_list: list[str] = ["*"]
     def get_default_sizes_list(self) -> List[int]:
         return [int(x.strip()) for x in self.default_sizes.split(",") if x.strip()]

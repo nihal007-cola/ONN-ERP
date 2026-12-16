@@ -5882,6 +5882,7 @@ document.addEventListener('DOMContentLoaded', function() {
             if (savedModule === 'POS_TRANSFER') posTransferInitPage();
             else if (savedModule === 'POS_GRN') posGrnInitPage();
             else if (savedModule === 'POS_RETURNS') posReturnInitPage();
+            else if (savedModule === 'LABELS') labelPrintInitPage();
             else if (savedModule === 'REPORTS') refreshDashboard();
         }
     }
@@ -5955,6 +5956,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 posGrnInitPage();
             } else if (module === 'POS_RETURNS') {
                 posReturnInitPage();
+            } else if (module === 'LABELS') {
+                labelPrintInitPage();
             }
 
             // Sync the mobile topbar title with the chosen module.
@@ -8265,6 +8268,149 @@ async function doPosReturn() {
         refreshDashboard();
     } catch (e) { msg.textContent = 'Error: ' + e.message; }
 }
+
+
+// ============ LABELS MODULE (Print Barcode / QR Labels) ============
+let _labelPrintUnits = [];
+let _labelPrintSelected = new Set();
+
+async function labelPrintInitPage() {
+    const msg = document.getElementById('lblMsg');
+    if (msg) msg.textContent = '';
+    // populate store filter dropdown
+    const sel = document.getElementById('lblStoreFilter');
+    if (sel) {
+        sel.innerHTML = '<option value="">All stores</option>';
+        try {
+            const r = await fetch('/api/stores', { headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') } });
+            const stores = r.ok ? await r.json() : [];
+            (stores || []).forEach(st => {
+                const opt = document.createElement('option');
+                opt.value = st.id;
+                opt.textContent = `${st.name} (${st.id})`;
+                sel.appendChild(opt);
+            });
+        } catch (e) { /* ignore store load failure */ }
+    }
+    // reset selection state
+    _labelPrintUnits = [];
+    _labelPrintSelected = new Set();
+    labelPrintRender();
+}
+
+async function labelPrintLoad() {
+    const msg = document.getElementById('lblMsg');
+    if (msg) msg.textContent = 'Loading...';
+    const params = new URLSearchParams();
+    const status = document.getElementById('lblStatusFilter')?.value || '';
+    const sku = document.getElementById('lblSkuFilter')?.value?.trim() || '';
+    const store = document.getElementById('lblStoreFilter')?.value || '';
+    const order = document.getElementById('lblOrderFilter')?.value?.trim() || '';
+    const limit = document.getElementById('lblLimitFilter')?.value || '200';
+    if (status) params.set('status', status);
+    if (sku) params.set('sku', sku);
+    if (store) params.set('store', store);
+    if (order) params.set('order', order);
+    params.set('limit', limit);
+    try {
+        const r = await fetch('/api/fg-unit/labels/batch?' + params.toString(), {
+            headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') }
+        });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const res = await r.json();
+        _labelPrintUnits = res.units || [];
+        _labelPrintSelected = new Set(_labelPrintUnits.map(u => u.barcode_id));
+        labelPrintRender();
+        if (msg) msg.textContent = `Loaded ${_labelPrintUnits.length} unit(s).`;
+    } catch (e) {
+        if (msg) msg.textContent = 'Load failed: ' + e.message;
+    }
+}
+
+function labelPrintRender() {
+    const tb = document.getElementById('lblUnitsBody');
+    const cnt = document.getElementById('lblSelectedCount');
+    const all = document.getElementById('lblSelectAll');
+    if (!tb) return;
+    if (cnt) cnt.textContent = 'Selected: ' + _labelPrintSelected.size;
+    if (all) all.checked = _labelPrintUnits.length > 0 && _labelPrintSelected.size === _labelPrintUnits.length;
+    if (!_labelPrintUnits.length) {
+        tb.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);">No units loaded. Click "Load Units".</td></tr>';
+        return;
+    }
+    tb.innerHTML = _labelPrintUnits.map(u => {
+        const checked = _labelPrintSelected.has(u.barcode_id) ? 'checked' : '';
+        return `<tr>
+            <td><input type="checkbox" ${checked} onchange="labelPrintToggleOne('${u.barcode_id}', this.checked)"></td>
+            <td><strong>${u.barcode_id}</strong></td>
+            <td>${u.design_name || '—'}</td>
+            <td>${u.color || '—'}</td>
+            <td>${u.size || 'FREE'}</td>
+            <td>${u.fg_code || '—'}</td>
+            <td>${u.status || '—'}</td>
+            <td>${u.warehouse || '—'}</td>
+        </tr>`;
+    }).join('');
+}
+
+function labelPrintToggleAll(checked) {
+    if (checked) _labelPrintSelected = new Set(_labelPrintUnits.map(u => u.barcode_id));
+    else _labelPrintSelected = new Set();
+    labelPrintRender();
+}
+
+function labelPrintToggleOne(barcode_id, checked) {
+    if (checked) _labelPrintSelected.add(barcode_id);
+    else _labelPrintSelected.delete(barcode_id);
+    labelPrintRender();
+}
+
+function labelPrintSelected() {
+    return Array.from(_labelPrintSelected);
+}
+
+async function labelPrintExport(fmt) {
+    const msg = document.getElementById('lblMsg');
+    const ids = labelPrintSelected();
+    if (!ids.length) {
+        if (msg) msg.textContent = 'Select at least one unit.';
+        return;
+    }
+    const layout = document.getElementById('lblLayout')?.value || 'A4_GRID';
+    if (msg) msg.textContent = `Generating ${fmt.toUpperCase()}...`;
+    try {
+        const resp = await fetch(`/api/fg-unit/labels/${fmt}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + (localStorage.getItem('access_token') || '')
+            },
+            body: JSON.stringify({ barcode_ids: ids, layout })
+        });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const cd = resp.headers.get('Content-Disposition') || '';
+        const m = cd.match(/filename="?([^"]+)"?/i);
+        a.download = m ? m[1] : `labels.${fmt}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        if (msg) msg.textContent = `${fmt.toUpperCase()} downloaded (${ids.length} labels).`;
+    } catch (e) {
+        if (msg) msg.textContent = `${fmt.toUpperCase()} failed: ` + e.message;
+    }
+}
+
+window.labelPrintInitPage = labelPrintInitPage;
+window.labelPrintLoad = labelPrintLoad;
+window.labelPrintRender = labelPrintRender;
+window.labelPrintToggleAll = labelPrintToggleAll;
+window.labelPrintToggleOne = labelPrintToggleOne;
+window.labelPrintExport = labelPrintExport;
 
 window._loadStoresInto = _loadStoresInto;
 window.posTransferInitPage = posTransferInitPage;
