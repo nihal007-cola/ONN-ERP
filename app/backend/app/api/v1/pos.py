@@ -125,7 +125,40 @@ def transfer_out(body: TransferOutIn, db: Session = Depends(get_db), user: User 
         db.add(StockTransfer(business_id=business_id, barcode=bc, from_store_id=body.from_store_id, to_store_id=body.to_store_id, status="IN_TRANSIT", scanned_out_by=user.id))
         count += 1
     db.commit()
-    return {"success": True, "transferred_out": count}
+
+    # --- ERPNext Material Transfer Stock Entry ---
+    erpnext_entries = []
+    try:
+        import asyncio
+        from ...erpnext.client import erpnext_client
+        from_s = db.query(Store).filter(Store.id == body.from_store_id).first()
+        to_s = db.query(Store).filter(Store.id == body.to_store_id).first()
+        src_wh = (from_s.erpnext_warehouse if from_s else None) or "Stores - ONNA"
+        dst_wh = (to_s.erpnext_warehouse if to_s else None) or "Stores - ONNA"
+        # group by item_code -> qty
+        item_qty = {}
+        for bc in body.barcodes:
+            u = db.query(FGUnit).filter(FGUnit.barcode_id == bc).first()
+            fg = db.query(MasterFG).filter(MasterFG.id == int(u.master_fg_id)).first() if u and u.master_fg_id else None
+            item_code = fg.fg_code if fg else "FG-TEST-001"
+            item_qty[item_code] = item_qty.get(item_code, 0) + 1
+        if item_qty:
+            items_payload = [{"item_code": ic, "qty": qty, "s_warehouse": src_wh, "t_warehouse": dst_wh} for ic, qty in item_qty.items()]
+            se = asyncio.run(erpnext_client.create_doc("Stock Entry", {
+                "stock_entry_type": "Material Transfer",
+                "purpose": "Material Transfer",
+                "company": "ONN Apparel",
+                "items": items_payload,
+            }))
+            try:
+                asyncio.run(erpnext_client.submit_doc("Stock Entry", se.get("name")))
+            except Exception as se_err:
+                print("Stock Entry submit failed:", se_err)
+            erpnext_entries.append(se.get("name"))
+    except Exception as e:
+        print("ERPNext Stock Entry (transfer) failed:", e)
+
+    return {"success": True, "transferred_out": count, "erpnext_entries": erpnext_entries}
 
 class TransferInIn(BaseModel):
     barcodes: List[str]
