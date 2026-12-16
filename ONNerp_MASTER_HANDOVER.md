@@ -427,3 +427,10 @@ ONNerp POS must ship complete with full Ginesys-parity features in one continuou
 - Discount authority: cashier vs manager role rule.
 - Customer capture: optional per bill (walk-in default).
 - Loyalty points & e-Invoice IRN: include in shipping scope (confirm toggle).
+
+### 14.5 Session Working Etiquette (Locked)
+- Every assistant response must start with the **`ERP.`** marker.
+- **One terminal command per turn.** Do not batch multiple steps or drift ahead; wait for output before the next command.
+- **Confirm understanding and scope before changing code** or creating new files/imports.
+- UI verification is batched at the end in one go; programmatic verification (curl/python/`node --check`) is done per step.
+- No browser `prompt()` / `alert()`; never `docker compose down -v`; bump cache-busters (`app.js?v=N`, `pos.js?v=N`) on frontend edits; commit + push after each verified step.
