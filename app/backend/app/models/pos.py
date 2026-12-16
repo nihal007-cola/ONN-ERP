@@ -43,6 +43,24 @@ class POSOrder(Base):
     payment_method = Column(String(20), default="CASH")  # CASH | CARD | UPI | SPLIT | CREDIT
     status = Column(String(20), default="PAID")  # PAID | VOID | REFUNDED
     erpnext_invoice = Column(String(140), nullable=True)
+    erpnext_credit_note = Column(String(140), nullable=True)
+    invoice_number = Column(String(80), nullable=True, index=True)
+    channel = Column(String(20), default="STORE")  # STORE | BOPIS | ONLINE
+    customer_name = Column(String(200), nullable=True)
+    customer_phone = Column(String(30), nullable=True)
+    customer_gstin = Column(String(50), nullable=True)
+    customer_state = Column(String(50), nullable=True)
+    taxable_value = Column(Numeric(12, 2), default=0)
+    discount_total = Column(Numeric(12, 2), default=0)
+    cgst_total = Column(Numeric(12, 2), default=0)
+    sgst_total = Column(Numeric(12, 2), default=0)
+    igst_total = Column(Numeric(12, 2), default=0)
+    round_off = Column(Numeric(6, 2), default=0)
+    grand_total = Column(Numeric(12, 2), default=0)
+    tenders_json = Column(Text, nullable=True)
+    loyalty_points_earned = Column(Integer, default=0)
+    einvoice_irn = Column(String(120), nullable=True)
+    einvoice_qr = Column(Text, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
 
 
@@ -54,6 +72,19 @@ class POSOrderLine(Base):
     master_fg_id = Column(String(50), nullable=True)
     unit_price = Column(Numeric(10, 2), nullable=False)
     qty = Column(Integer, default=1)
+    hsn_code = Column(String(20), nullable=True)
+    tax_rate = Column(Numeric(5, 2), default=0)
+    cgst_amount = Column(Numeric(10, 2), default=0)
+    sgst_amount = Column(Numeric(10, 2), default=0)
+    igst_amount = Column(Numeric(10, 2), default=0)
+    discount_pct = Column(Numeric(5, 2), default=0)
+    discount_amount = Column(Numeric(10, 2), default=0)
+    line_taxable = Column(Numeric(12, 2), default=0)
+    line_total = Column(Numeric(12, 2), default=0)
+    fg_code = Column(String(100), nullable=True)
+    design_name = Column(String(200), nullable=True)
+    color = Column(String(50), nullable=True)
+    size = Column(String(20), nullable=True)
 
 
 class FGPurchaseOrder(Base):
@@ -77,3 +108,44 @@ class FGPurchaseLine(Base):
     qty = Column(Integer, nullable=False)
     rate = Column(Numeric(10, 2), nullable=False, default=0)
     received_qty = Column(Integer, default=0)
+
+class POSPromotion(Base):
+    __tablename__ = "pos_promotions"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), index=True, nullable=False)
+    name = Column(String(200), nullable=False)
+    rule_type = Column(String(30), nullable=False)  # PERCENT | FLAT | CATEGORY_PCT | COUPON | BOGO
+    value = Column(Numeric(10, 2), default=0)
+    category_or_sku = Column(String(150), nullable=True)
+    coupon_code = Column(String(50), nullable=True, index=True)
+    min_bill = Column(Numeric(10, 2), default=0)
+    active_from = Column(DateTime, nullable=True)
+    active_to = Column(DateTime, nullable=True)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class POSGiftVoucher(Base):
+    __tablename__ = "pos_gift_vouchers"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), index=True, nullable=False)
+    code = Column(String(60), unique=True, nullable=False, index=True)
+    initial_amount = Column(Numeric(12, 2), default=0)
+    balance_amount = Column(Numeric(12, 2), default=0)
+    status = Column(String(20), default="ACTIVE")  # ACTIVE | REDEEMED | EXPIRED | VOID
+    issued_at = Column(DateTime, server_default=func.now())
+    expires_at = Column(DateTime, nullable=True)
+    redeemed_order_id = Column(Integer, nullable=True)
+
+
+class POSBopisReservation(Base):
+    __tablename__ = "pos_bopis_reservations"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), index=True, nullable=False)
+    store_id = Column(String(50), ForeignKey("stores.id"), nullable=False)
+    barcode = Column(String(64), ForeignKey("fg_units.barcode_id"), nullable=False)
+    status = Column(String(20), default="RESERVED")  # RESERVED | FULFILLED | CANCELLED
+    customer_name = Column(String(200), nullable=True)
+    customer_phone = Column(String(30), nullable=True)
+    expires_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())

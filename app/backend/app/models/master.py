@@ -124,6 +124,8 @@ class Store(Base):
     address = Column(Text, nullable=True)
     is_active = Column(Boolean, default=True)
     erpnext_warehouse = Column(String(140), nullable=True)
+    state = Column(String(50), nullable=True, default="West Bengal")
+    gstin = Column(String(50), nullable=True)
     created_at = Column(DateTime, server_default=func.now())
 
 # ==============================================================
