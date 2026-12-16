@@ -65,8 +65,21 @@
       <div class="pos-scan-row">
         <input type="text" id="scanInput" placeholder="Scan barcode / QR token or type barcode..." autofocus autocomplete="off">
         <button class="btn btn-primary" onclick="scanUnit()">Add</button>
+        <button class="btn btn-outline" onclick="openCameraScan()" title="Scan with camera"><i class="fas fa-camera"></i> Scan</button>
       </div>
       <div class="pos-msg" id="scanMsg"></div>
+      <!-- Camera scan overlay -->
+      <div id="camScanModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:9999;align-items:center;justify-content:center;">
+        <div style="background:#161b22;border:1px solid #30363d;border-radius:12px;padding:16px;width:min(92vw,480px);">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <strong style="font-size:16px;">Scan Barcode / QR with Camera</strong>
+            <button class="btn btn-outline" onclick="closeCameraScan()" style="padding:6px 12px;">Close</button>
+          </div>
+          <div id="camScanReader" style="width:100%;border-radius:8px;overflow:hidden;background:#000;"></div>
+          <div id="camScanMsg" style="font-size:13px;color:#f59e0b;min-height:18px;margin-top:8px;"></div>
+          <div style="font-size:12px;color:#8b949e;margin-top:4px;">Point the camera at the QR code or 1D barcode. Items are added automatically.</div>
+        </div>
+      </div>
       <div class="pos-cart" id="posCart">
         <div style="text-align:center;color:#8b949e;padding:24px;">Cart is empty. Scan a unit to begin.</div>
       </div>
@@ -177,6 +190,7 @@
   </div>
 </div>
 
-<script src="/static/js/pos.js?v=2"></script>
+<script src="/static/js/vendor/html5-qrcode.min.js"></script>
+<script src="/static/js/pos.js?v=3"></script>
 </body>
 </html>

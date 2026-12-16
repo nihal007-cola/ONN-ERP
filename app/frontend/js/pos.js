@@ -87,13 +87,47 @@ async function loadCurrentSession() {
     } catch (e) { console.warn(e); }
 }
 
+let _wedgeInstalled = false;
+
 function wireScanInput() {
     const inp = document.getElementById('scanInput');
-    if (!inp) return;
-    inp.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter') { ev.preventDefault(); scanUnit(); }
-    });
-    inp.focus();
+    if (inp) {
+        inp.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') { ev.preventDefault(); scanUnit(); }
+        });
+        inp.focus();
+    }
+    if (_wedgeInstalled) return;
+    _wedgeInstalled = true;
+    // Document-level keyboard-wedge scanner buffer.
+    // A USB/BT barcode gun types fast (<80ms between keys) and ends with Enter.
+    // We only treat a run of >=6 chars + Enter as a scan, and never when focus
+    // is in another editable field (so manual typing is not hijacked).
+    let buf = '';
+    let lastT = 0;
+    document.addEventListener('keydown', (ev) => {
+        const t = ev.target;
+        if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) {
+            // let the input's own handler deal with it
+            return;
+        }
+        const now = Date.now();
+        if (ev.key === 'Enter') {
+            if (buf.length >= 6) {
+                ev.preventDefault();
+                const code = buf;
+                buf = '';
+                lastT = 0;
+                addUnitByCode(code);
+            }
+            return;
+        }
+        if (ev.key && ev.key.length === 1) {
+            if (now - lastT > 200) buf = '';   // gap too long -> new sequence
+            buf += ev.key;
+            lastT = now;
+        }
+    }, true);
 }
 
 async function scanUnit() {
@@ -101,6 +135,12 @@ async function scanUnit() {
     const code = (inp.value || '').trim();
     if (!code) return;
     inp.value = '';
+    await addUnitByCode(code);
+}
+
+async function addUnitByCode(code) {
+    code = (code || '').trim();
+    if (!code) return;
     try {
         const u = await posApi('/fg-unit/lookup/' + encodeURIComponent(code));
         if (u.status !== 'IN_STOCK') {
@@ -120,6 +160,8 @@ async function scanUnit() {
         });
         renderCart();
         showPosMsg('Added ' + u.barcode_id);
+        const inp = document.getElementById('scanInput');
+        if (inp) { inp.value = ''; inp.focus(); }
     } catch (e) {
         showPosMsg('Lookup failed: ' + e.message, true);
     }
@@ -152,6 +194,137 @@ function removeCartItem(idx) {
     POS.cart.splice(idx, 1);
     renderCart();
 }
+
+
+// ---------- Camera scan (native BarcodeDetector -> Html5Qrcode fallback) ----------
+let _camStream = null;
+let _camLoopToken = 0;
+let _camFallback = null;
+
+const _CAM_FORMATS_NATIVE = ['qr_code', 'code_128', 'code_39', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf'];
+
+async function openCameraScan() {
+    const modal = document.getElementById('camScanModal');
+    const msg = document.getElementById('camScanMsg');
+    if (!modal) return;
+    modal.style.display = 'flex';
+    if (msg) msg.textContent = 'Starting camera...';
+    _camLoopToken++;
+    const myToken = _camLoopToken;
+
+    try {
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            _camStream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: { ideal: 'environment' } }, audio: false
+            });
+        } else {
+            throw new Error('Camera API unavailable');
+        }
+
+        // Prefer native BarcodeDetector (Chrome / Android WebView)
+        if (typeof window.BarcodeDetector === 'function') {
+            try {
+                const supported = await (window.BarcodeDetector.getSupportedFormats ? window.BarcodeDetector.getSupportedFormats() : Promise.resolve([]));
+                const use = _CAM_FORMATS_NATIVE.filter(f => !supported.length || supported.includes(f));
+                const detector = new window.BarcodeDetector({ formats: use.length ? use : undefined });
+                await _runNativeScanner(detector, myToken);
+                return;
+            } catch (e) {
+                // fall through to html5-qrcode
+            }
+        }
+        await _runFallbackScanner(myToken);
+    } catch (e) {
+        if (myToken !== _camLoopToken) return; // superseded
+        if (msg) msg.textContent = 'Camera error: ' + (e.message || e);
+        _stopCamera();
+    }
+}
+
+async function _runNativeScanner(detector, myToken) {
+    const reader = document.getElementById('camScanReader');
+    const msg = document.getElementById('camScanMsg');
+    reader.innerHTML = '<video id="camScanVideo" autoplay playsinline muted style="width:100%;height:auto;border-radius:8px;"></video>';
+    const video = document.getElementById('camScanVideo');
+    video.srcObject = _camStream;
+    await video.play();
+    if (msg) msg.textContent = 'Point the camera at a code...';
+    const loop = async () => {
+        if (myToken !== _camLoopToken) return;
+        try {
+            const codes = await detector.detect(video);
+            if (codes && codes.length) {
+                const text = codes[0].rawValue || '';
+                if (text) {
+                    _cameraDecoded(text);
+                    return;
+                }
+            }
+        } catch (e) {}
+        setTimeout(loop, 200);
+    };
+    loop();
+}
+
+async function _runFallbackScanner(myToken) {
+    const reader = document.getElementById('camScanReader');
+    const msg = document.getElementById('camScanMsg');
+    if (typeof window.Html5Qrcode !== 'function') {
+        throw new Error('No camera decoder available');
+    }
+    reader.innerHTML = '<div id="camScanReaderInner" style="width:100%;"></div>';
+    if (msg) msg.textContent = 'Point the camera at a code...';
+    _camFallback = new window.Html5Qrcode('camScanReaderInner');
+    let done = false;
+    const onScan = (text) => {
+        if (done) return;
+        done = true;
+        _cameraDecoded(text);
+    };
+    const config = { fps: 10, qrbox: (vw, vh) => ({ width: Math.min(vw * 0.8, 300), height: Math.min(vh * 0.8, 300) }) };
+    const formats = window.Html5QrcodeSupportedFormats
+        ? [window.Html5QrcodeSupportedFormats.QR_CODE, window.Html5QrcodeSupportedFormats.CODE_128,
+           window.Html5QrcodeSupportedFormats.CODE_39, window.Html5QrcodeSupportedFormats.EAN_13,
+           window.Html5QrcodeSupportedFormats.EAN_8, window.Html5QrcodeSupportedFormats.UPC_A,
+           window.Html5QrcodeSupportedFormats.UPC_E, window.Html5QrcodeSupportedFormats.ITF]
+        : undefined;
+    await _camFallback.start({ facingMode: 'environment' }, config, onScan, () => {});
+    // note: html5-qrcode opens its own stream; close our duplicate if any
+    if (_camStream) { _camStream.getTracks().forEach(t => t.stop()); _camStream = null; }
+}
+
+function _cameraDecoded(text) {
+    closeCameraScan();
+    addUnitByCode(text);
+}
+
+function _stopCamera() {
+    _camLoopToken++;
+    if (_camFallback) {
+        try { _camFallback.stop().then(() => _camFallback.clear()).catch(() => {}); } catch (e) {}
+        _camFallback = null;
+    }
+    if (_camStream) {
+        try { _camStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+        _camStream = null;
+    }
+    const reader = document.getElementById('camScanReader');
+    if (reader) reader.innerHTML = '';
+}
+
+function closeCameraScan() {
+    _stopCamera();
+    const modal = document.getElementById('camScanModal');
+    if (modal) modal.style.display = 'none';
+    const msg = document.getElementById('camScanMsg');
+    if (msg) msg.textContent = '';
+    const inp = document.getElementById('scanInput');
+    if (inp) inp.focus();
+}
+
+window.openCameraScan = openCameraScan;
+window.closeCameraScan = closeCameraScan;
+window.addUnitByCode = addUnitByCode;
 
 // ---------- Session ----------
 function openSessionModal() {
