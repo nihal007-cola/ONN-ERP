@@ -242,6 +242,7 @@ class QuoteIn(BaseModel):
     bill_discount_type: str = "AMOUNT"  # AMOUNT | PERCENT
     customer_state: Optional[str] = None
     customer_gstin: Optional[str] = None
+    coupon_code: Optional[str] = None
 
 @router.post("/pos/quote")
 def pos_quote(body: QuoteIn, db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
@@ -270,14 +271,41 @@ def pos_quote(body: QuoteIn, db: Session = Depends(get_db), business_id: str = D
             "discount_amount": l.discount_amount,
             "hsn_code": None,
         })
+    # apply active promotion / coupon (from pos_extras.find_active_promo)
+    promo_applied = None
+    bill_discount = body.bill_discount
+    bill_discount_type = body.bill_discount_type
+    try:
+        from .pos_extras import find_active_promo
+        promo = find_active_promo(db, business_id, body.coupon_code)
+        if promo:
+            subtotal = sum((l.get("unit_price") or 0) * (l.get("qty") or 1) for l in lines_payload)
+            if subtotal >= float(promo.min_bill or 0):
+                rtype = (promo.rule_type or "").upper()
+                val = float(promo.value or 0)
+                if rtype in ("PERCENT", "CATEGORY_PCT", "COUPON"):
+                    # apply as line discount pct across matching lines (category if CATEGORY_PCT)
+                    for l in lines_payload:
+                        if rtype == "CATEGORY_PCT" and promo.category_or_sku and promo.category_or_sku not in (l.get("fg_code") or ""):
+                            continue
+                        l["discount_pct"] = float(l.get("discount_pct") or 0) + val
+                    promo_applied = {"id": promo.id, "name": promo.name, "rule_type": rtype, "value": val}
+                elif rtype == "FLAT":
+                    bill_discount = float(bill_discount or 0) + val
+                    bill_discount_type = "AMOUNT"
+                    promo_applied = {"id": promo.id, "name": promo.name, "rule_type": rtype, "value": val}
+    except Exception as e:
+        print("promo apply error:", e)
+
     b = compute_bill_breakdown(
         lines_payload,
         store_state=store_state,
         customer_state=body.customer_state,
         customer_gstin=body.customer_gstin,
-        bill_discount=body.bill_discount,
-        bill_discount_type=body.bill_discount_type,
+        bill_discount=bill_discount,
+        bill_discount_type=bill_discount_type,
     )
+    b["promotion"] = promo_applied
     return {"success": True, "breakdown": b}
 
 # ---------- POS Sale ----------
@@ -353,13 +381,38 @@ def pos_sale(body: SaleIn, db: Session = Depends(get_db), user: User = Depends(g
             "hsn_code": None,
         })
 
+    # apply active promotion / coupon
+    promo_applied = None
+    bill_discount = body.bill_discount
+    bill_discount_type = body.bill_discount_type
+    try:
+        from .pos_extras import find_active_promo
+        promo = find_active_promo(db, business_id, body.coupon_code)
+        if promo:
+            subtotal = sum((l.get("unit_price") or 0) * (l.get("qty") or 1) for l in lines_payload)
+            if subtotal >= float(promo.min_bill or 0):
+                rtype = (promo.rule_type or "").upper()
+                val = float(promo.value or 0)
+                if rtype in ("PERCENT", "CATEGORY_PCT", "COUPON"):
+                    for l in lines_payload:
+                        if rtype == "CATEGORY_PCT" and promo.category_or_sku and promo.category_or_sku not in (l.get("fg_code") or ""):
+                            continue
+                        l["discount_pct"] = float(l.get("discount_pct") or 0) + val
+                    promo_applied = {"id": promo.id, "name": promo.name, "rule_type": rtype, "value": val}
+                elif rtype == "FLAT":
+                    bill_discount = float(bill_discount or 0) + val
+                    bill_discount_type = "AMOUNT"
+                    promo_applied = {"id": promo.id, "name": promo.name, "rule_type": rtype, "value": val}
+    except Exception as e:
+        print("promo apply error:", e)
+
     b = compute_bill_breakdown(
         lines_payload,
         store_state=store_state,
         customer_state=body.customer_state,
         customer_gstin=body.customer_gstin,
-        bill_discount=body.bill_discount,
-        bill_discount_type=body.bill_discount_type,
+        bill_discount=bill_discount,
+        bill_discount_type=bill_discount_type,
     )
 
     # ---- tenders ----
@@ -375,6 +428,21 @@ def pos_sale(body: SaleIn, db: Session = Depends(get_db), user: User = Depends(g
         payment_method = body.payment_method
         tenders_list = [{"method": payment_method, "amount": float(b["grand_total"])}]
     paid_amount = sum(t["amount"] for t in tenders_list)
+
+    # redeem gift vouchers (method GIFT with ref = voucher code)
+    try:
+        from .pos_extras import redeem_voucher
+        for t in tenders_list:
+            if (t.get("method") or "").upper() == "GIFT":
+                if not t.get("ref"):
+                    raise HTTPException(400, "Gift voucher tender needs ref = voucher code")
+                redeem_voucher(db, business_id, t["ref"], float(t["amount"]), order_id=None)
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(400, f"Gift voucher redeem failed: {e}")
 
     # ---- invoice number + persist ----
     inv_no = _next_invoice_number(db, business_id, body.store_id)
@@ -420,18 +488,22 @@ def pos_sale(body: SaleIn, db: Session = Depends(get_db), user: User = Depends(g
                 tmpl = f"GST {slab} WB - ONNA"
             else:
                 tmpl = f"GST {slab} IGST - ONNA"
+            gross_price = bl["unit_price"]
+            disc_pct = bl["discount_pct"] or 0
+            net_rate = round(gross_price * (1 - disc_pct / 100.0), 4)
+            if not disc_pct and bl.get("discount_amount"):
+                net_rate = round(gross_price - (bl["discount_amount"] / max(bl["qty"], 1)), 4)
             item = {
                 "item_code": bl["fg_code"] or "FG-TEST-001",
                 "qty": bl["qty"],
-                "rate": bl["unit_price"],
+                "price_list_rate": gross_price,
+                "rate": net_rate,
                 "warehouse": wh,
                 "gst_hsn_code": bl["hsn_code"] or "61091000",
                 "item_tax_template": tmpl,
             }
-            if bl["discount_pct"]:
-                item["discount_percentage"] = bl["discount_pct"]
-            if bl["discount_amount"]:
-                item["discount_amount"] = bl["discount_amount"]
+            if disc_pct:
+                item["discount_percentage"] = disc_pct
             erp_items.append(item)
         cust = body.customer_name or "Walk-in Customer"
         inv_payload = {
