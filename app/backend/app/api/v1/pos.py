@@ -207,10 +207,91 @@ def session_close(body: SessionCloseIn, db: Session = Depends(get_db), business_
     db.commit()
     return {"success": True, "session_id": sess.id, "status": "CLOSED"}
 
+# ---------- Invoice numbering ----------
+def _next_invoice_number(db: Session, business_id: str, store_id: str) -> str:
+    """Generate {store_id}/{YYYY-YY}/{seq:04d} sequential per store per Indian FY (Apr-Mar)."""
+    from datetime import datetime
+    now = datetime.now()
+    fy_start_year = now.year if now.month >= 4 else now.year - 1
+    fy_label = f"{fy_start_year}-{str(fy_start_year + 1)[-2:]}"
+    prefix = f"{store_id}/{fy_label}/"
+    last = (db.query(POSOrder)
+              .filter(POSOrder.business_id == business_id,
+                      POSOrder.invoice_number.like(prefix + "%"))
+              .order_by(POSOrder.id.desc()).first())
+    seq = 1
+    if last and last.invoice_number:
+        try:
+            seq = int(last.invoice_number.rsplit("/", 1)[-1]) + 1
+        except Exception:
+            seq = 1
+    return f"{prefix}{seq:04d}"
+
+# ---------- POS Quote (live GST/discount breakdown) ----------
+class QuoteLineIn(BaseModel):
+    barcode: str
+    unit_price: Optional[float] = None
+    qty: int = 1
+    discount_pct: float = 0
+    discount_amount: float = 0
+
+class QuoteIn(BaseModel):
+    store_id: str
+    lines: List[QuoteLineIn]
+    bill_discount: float = 0
+    bill_discount_type: str = "AMOUNT"  # AMOUNT | PERCENT
+    customer_state: Optional[str] = None
+    customer_gstin: Optional[str] = None
+
+@router.post("/pos/quote")
+def pos_quote(body: QuoteIn, db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    from ...core.gst import compute_bill_breakdown, DEFAULT_STATE
+    st_row = db.query(Store).filter(Store.id == body.store_id).first()
+    store_state = (getattr(st_row, "state", None) if st_row else None) or DEFAULT_STATE
+    lines_payload = []
+    for l in body.lines:
+        u = db.query(FGUnit).filter(FGUnit.barcode_id == l.barcode, FGUnit.business_id == business_id).first()
+        if not u:
+            raise HTTPException(404, f"Unit {l.barcode} not found")
+        fg = db.query(MasterFG).filter(MasterFG.id == int(u.master_fg_id)).first() if u.master_fg_id else None
+        unit_price = l.unit_price if l.unit_price is not None else 0.0
+        if l.unit_price is None and fg and fg.fg_code:
+            from ...core.gst import fetch_erpnext_item_price_sync
+            unit_price = fetch_erpnext_item_price_sync(fg.fg_code)
+        lines_payload.append({
+            "barcode_id": l.barcode,
+            "fg_code": fg.fg_code if fg else "",
+            "design_name": fg.design_name if fg else "",
+            "color": fg.color if fg else "",
+            "size": (getattr(fg, "size", None) or "FREE") if fg else "FREE",
+            "unit_price": unit_price,
+            "qty": l.qty,
+            "discount_pct": l.discount_pct,
+            "discount_amount": l.discount_amount,
+            "hsn_code": None,
+        })
+    b = compute_bill_breakdown(
+        lines_payload,
+        store_state=store_state,
+        customer_state=body.customer_state,
+        customer_gstin=body.customer_gstin,
+        bill_discount=body.bill_discount,
+        bill_discount_type=body.bill_discount_type,
+    )
+    return {"success": True, "breakdown": b}
+
 # ---------- POS Sale ----------
 class SaleLineIn(BaseModel):
     barcode: str
-    unit_price: float
+    unit_price: Optional[float] = None
+    qty: int = 1
+    discount_pct: float = 0
+    discount_amount: float = 0
+
+class TenderIn(BaseModel):
+    method: str  # CASH | CARD | UPI | WALLET | GIFT | CREDIT
+    amount: float
+    ref: Optional[str] = None
 
 class SaleIn(BaseModel):
     store_id: str
@@ -219,65 +300,158 @@ class SaleIn(BaseModel):
     payment_method: str = "CASH"
     paid_amount: float = 0
     lines: List[SaleLineIn]
+    # extended (optional for backwards compat)
+    bill_discount: float = 0
+    bill_discount_type: str = "AMOUNT"
+    customer_name: Optional[str] = None
+    customer_phone: Optional[str] = None
+    customer_gstin: Optional[str] = None
+    customer_state: Optional[str] = None
+    tenders: Optional[List[TenderIn]] = None
+    channel: str = "STORE"
+    coupon_code: Optional[str] = None
 
 @router.post("/pos/sale")
 def pos_sale(body: SaleIn, db: Session = Depends(get_db), user: User = Depends(get_current_user), business_id: str = Depends(current_business_id)):
     if body.offline_id:
         existing = db.query(POSOrder).filter(POSOrder.offline_id == body.offline_id).first()
         if existing:
-            return {"success": True, "duplicate": True, "order_id": existing.id, "erpnext_invoice": existing.erpnext_invoice}
+            return {"success": True, "duplicate": True, "order_id": existing.id, "erpnext_invoice": existing.erpnext_invoice, "invoice_number": existing.invoice_number}
 
-    total = sum(l.unit_price for l in body.lines)
-    order = POSOrder(business_id=business_id, store_id=body.store_id, session_id=body.session_id,
-                     cashier_id=user.id, offline_id=body.offline_id, total_amount=total,
-                     paid_amount=body.paid_amount, payment_method=body.payment_method, status="PAID")
-    db.add(order); db.flush()
+    from ...core.gst import compute_bill_breakdown, fetch_erpnext_item_price_sync, DEFAULT_STATE
+    import asyncio, json as _json
+    from ...erpnext.client import erpnext_client
 
+    st_row = db.query(Store).filter(Store.id == body.store_id).first()
+    store_state = (getattr(st_row, "state", None) if st_row else None) or DEFAULT_STATE
+    wh = (st_row.erpnext_warehouse if st_row and st_row.erpnext_warehouse else None) or "Stores - ONNA"
+
+    # ---- resolve lines + unit metadata ----
+    units_map = {}
+    lines_payload = []
     for l in body.lines:
         u = db.query(FGUnit).filter(FGUnit.barcode_id == l.barcode, FGUnit.business_id == business_id, FGUnit.status == "IN_STOCK").first()
         if not u:
             db.rollback()
             raise HTTPException(400, f"Unit {l.barcode} not available in stock")
-        u.status = "SOLD"
-        db.add(POSOrderLine(pos_order_id=order.id, barcode=l.barcode, master_fg_id=u.master_fg_id, unit_price=l.unit_price, qty=1))
+        fg = db.query(MasterFG).filter(MasterFG.id == int(u.master_fg_id)).first() if u.master_fg_id else None
+        unit_price = l.unit_price
+        if unit_price is None and fg and fg.fg_code:
+            unit_price = fetch_erpnext_item_price_sync(fg.fg_code)
+        unit_price = float(unit_price or 0)
+        units_map[l.barcode] = (u, fg)
+        lines_payload.append({
+            "barcode_id": l.barcode,
+            "fg_code": fg.fg_code if fg else "",
+            "design_name": fg.design_name if fg else "",
+            "color": fg.color if fg else "",
+            "size": (getattr(fg, "size", None) or "FREE") if fg else "FREE",
+            "unit_price": unit_price,
+            "qty": l.qty,
+            "discount_pct": l.discount_pct,
+            "discount_amount": l.discount_amount,
+            "hsn_code": None,
+        })
 
+    b = compute_bill_breakdown(
+        lines_payload,
+        store_state=store_state,
+        customer_state=body.customer_state,
+        customer_gstin=body.customer_gstin,
+        bill_discount=body.bill_discount,
+        bill_discount_type=body.bill_discount_type,
+    )
+
+    # ---- tenders ----
+    tenders_list = []
+    if body.tenders:
+        tenders_list = [{"method": t.method, "amount": float(t.amount), "ref": t.ref} for t in body.tenders]
+        tenders_sum = sum(t["amount"] for t in tenders_list)
+        if abs(tenders_sum - b["grand_total"]) > 0.01:
+            raise HTTPException(400, f"Tenders sum {tenders_sum} != grand_total {b['grand_total']}")
+        payment_method = tenders_list[0]["method"] if len(tenders_list) == 1 else "SPLIT"
+    else:
+        # legacy single-tender path
+        payment_method = body.payment_method
+        tenders_list = [{"method": payment_method, "amount": float(b["grand_total"])}]
+    paid_amount = sum(t["amount"] for t in tenders_list)
+
+    # ---- invoice number + persist ----
+    inv_no = _next_invoice_number(db, business_id, body.store_id)
+    order = POSOrder(
+        business_id=business_id, store_id=body.store_id, session_id=body.session_id,
+        cashier_id=user.id, offline_id=body.offline_id,
+        total_amount=b["taxable_value"], paid_amount=paid_amount,
+        payment_method=payment_method, status="PAID",
+        invoice_number=inv_no, channel=body.channel or "STORE",
+        customer_name=body.customer_name, customer_phone=body.customer_phone,
+        customer_gstin=body.customer_gstin, customer_state=body.customer_state or store_state,
+        taxable_value=b["taxable_value"], discount_total=b["discount_total"],
+        cgst_total=b["cgst_total"], sgst_total=b["sgst_total"], igst_total=b["igst_total"],
+        round_off=b["round_off"], grand_total=b["grand_total"],
+        tenders_json=_json.dumps(tenders_list),
+    )
+    db.add(order); db.flush()
+
+    for bl in b["lines"]:
+        u, fg = units_map.get(bl["barcode_id"], (None, None))
+        if u:
+            u.status = "SOLD"
+        db.add(POSOrderLine(
+            pos_order_id=order.id, barcode=bl["barcode_id"],
+            master_fg_id=u.master_fg_id if u else None,
+            unit_price=bl["unit_price"], qty=bl["qty"],
+            hsn_code=bl["hsn_code"], tax_rate=bl["tax_rate"],
+            cgst_amount=bl["cgst_amount"], sgst_amount=bl["sgst_amount"], igst_amount=bl["igst_amount"],
+            discount_pct=bl["discount_pct"], discount_amount=bl["discount_amount"],
+            line_taxable=bl["line_taxable"], line_total=bl["line_total"],
+            fg_code=bl["fg_code"], design_name=bl["design_name"], color=bl["color"], size=bl["size"],
+        ))
     db.commit(); db.refresh(order)
 
-    # --- ERPNext bridge: push Sales Invoice ---
+    # ---- ERPNext Sales Invoice push (best-effort) ----
     try:
-        import asyncio
-        from ...erpnext.client import erpnext_client
-        # resolve store's mapped ERPNext warehouse
-        st_row = db.query(Store).filter(Store.id == body.store_id).first()
-        wh = (st_row.erpnext_warehouse if st_row and st_row.erpnext_warehouse else None) or "Stores - ONNA"
-        items_payload = []
-        for l in body.lines:
-            u = db.query(FGUnit).filter(FGUnit.barcode_id == l.barcode).first()
-            fg = db.query(MasterFG).filter(MasterFG.id == int(u.master_fg_id)).first() if u and u.master_fg_id else None
-            item_code = fg.fg_code if fg else "FG-TEST-001"
-            items_payload.append({
-                "item_code": item_code,
-                "qty": 1,
-                "rate": l.unit_price,
+        intra = not b["is_interstate"]
+        erp_items = []
+        for bl in b["lines"]:
+            rate = bl["tax_rate"]
+            slab = "12%" if rate >= 12 else "5%"
+            if intra:
+                tmpl = f"GST {slab} WB - ONNA"
+            else:
+                tmpl = f"GST {slab} IGST - ONNA"
+            item = {
+                "item_code": bl["fg_code"] or "FG-TEST-001",
+                "qty": bl["qty"],
+                "rate": bl["unit_price"],
                 "warehouse": wh,
-            })
-        inv = asyncio.run(erpnext_client.create_doc("Sales Invoice", {
-            "customer": "Walk-in Customer",
+                "gst_hsn_code": bl["hsn_code"] or "61091000",
+                "item_tax_template": tmpl,
+            }
+            if bl["discount_pct"]:
+                item["discount_percentage"] = bl["discount_pct"]
+            if bl["discount_amount"]:
+                item["discount_amount"] = bl["discount_amount"]
+            erp_items.append(item)
+        cust = body.customer_name or "Walk-in Customer"
+        inv_payload = {
+            "customer": cust,
             "company": "ONN Apparel",
-            "posting_date": "2026-12-15",
+            "posting_date": "2026-12-16",
             "selling_price_list": "Standard Selling",
             "price_list_currency": "INR",
             "plc_conversion_rate": 1,
             "currency": "INR",
             "conversion_rate": 1,
-            "items": items_payload,
+            "items": erp_items,
             "update_stock": 1,
-        }))
-        # submit invoice so it posts to GL/stock
-        try:
-            asyncio.run(erpnext_client.call_method("frappe.client.submit", {"doc": inv}))
-        except Exception as se:
-            print("Sales Invoice submit failed:", se)
+            "po_no": order.invoice_number,
+        }
+        if body.customer_gstin:
+            inv_payload["billing_address_gstin"] = body.customer_gstin
+        if body.customer_state:
+            inv_payload["place_of_supply"] = body.customer_state
+        inv = asyncio.run(erpnext_client.create_doc("Sales Invoice", inv_payload))
         try:
             asyncio.run(erpnext_client.submit_doc("Sales Invoice", inv.get("name")))
         except Exception as se:
@@ -285,10 +459,14 @@ def pos_sale(body: SaleIn, db: Session = Depends(get_db), user: User = Depends(g
         order.erpnext_invoice = inv.get("name")
         db.commit()
     except Exception as e:
-        print("ERPNext Sales Invoice push failed:", e)
+        print("ERPNext Sales Invoice push failed:", str(e)[:300])
 
-    return {"success": True, "order_id": order.id, "total": float(order.total_amount), "erpnext_invoice": order.erpnext_invoice}
-
+    return {
+        "success": True, "order_id": order.id, "invoice_number": order.invoice_number,
+        "total": b["grand_total"], "taxable": b["taxable_value"],
+        "cgst": b["cgst_total"], "sgst": b["sgst_total"], "igst": b["igst_total"],
+        "round_off": b["round_off"], "erpnext_invoice": order.erpnext_invoice,
+    }
 
 # ---------- POS Lookup by barcode or token ----------
 @router.get("/fg-unit/lookup/{code}")
@@ -300,18 +478,27 @@ def lookup_unit(code: str, db: Session = Depends(get_db), business_id: str = Dep
     if not unit:
         raise HTTPException(404, "Unit not found")
     fg = db.query(MasterFG).filter(MasterFG.id == int(unit.master_fg_id)).first() if unit.master_fg_id else None
-    price = 0.0
-    if fg and getattr(fg, "selling_price", None):
-        price = float(fg.selling_price)
+    fg_code = fg.fg_code if fg else ""
+    # real selling price from ERPNext Item Price (Standard Selling); fallback 0
+    from ...core.gst import fetch_erpnext_item_price_sync, fetch_erpnext_hsn, apparel_tax_rate
+    price = fetch_erpnext_item_price_sync(fg_code) if fg_code else 0.0
+    try:
+        import asyncio
+        hsn = asyncio.run(fetch_erpnext_hsn(fg_code)) if fg_code else "61091000"
+    except Exception:
+        hsn = "61091000"
+    tax_rate = float(apparel_tax_rate(price)) if price else 5.0
     return {
         "barcode_id": unit.barcode_id,
         "status": unit.status,
         "store_id": unit.store_id,
-        "fg_code": fg.fg_code if fg else "",
+        "fg_code": fg_code,
         "design_name": fg.design_name if fg else "",
         "color": fg.color if fg else "",
         "size": (getattr(fg, "size", None) or "FREE") if fg else "FREE",
         "unit_price": price,
+        "hsn_code": hsn,
+        "tax_rate": tax_rate,
     }
 
 

@@ -159,7 +159,7 @@ services:
           memory: 128M
 
   erpnext-configurator:
-    image: frappe/erpnext:v15
+    image: onnerp-erpnext:india-compliance
     container_name: onnerp-erpnext-configurator
     restart: "no"
     entrypoint: ["bash", "-c"]
@@ -184,7 +184,7 @@ services:
       - onnerp_net
 
   erpnext-backend:
-    image: frappe/erpnext:v15
+    image: onnerp-erpnext:india-compliance
     container_name: onnerp-erpnext-backend
     restart: unless-stopped
     depends_on:
@@ -201,7 +201,7 @@ services:
           memory: 768M
 
   erpnext-frontend:
-    image: frappe/erpnext:v15
+    image: onnerp-erpnext:india-compliance
     container_name: onnerp-erpnext-frontend
     restart: unless-stopped
     command: ["nginx-entrypoint.sh"]
