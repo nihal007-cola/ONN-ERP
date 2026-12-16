@@ -434,3 +434,13 @@ ONNerp POS must ship complete with full Ginesys-parity features in one continuou
 - **Confirm understanding and scope before changing code** or creating new files/imports.
 - UI verification is batched at the end in one go; programmatic verification (curl/python/`node --check`) is done per step.
 - No browser `prompt()` / `alert()`; never `docker compose down -v`; bump cache-busters (`app.js?v=N`, `pos.js?v=N`) on frontend edits; commit + push after each verified step.
+
+### 14.6 GST Invoice & Billing Defaults (Locked 2026-12-16)
+- **Invoice header must show BOTH:**
+  - **Tenant (Business) details:** legal name, address, GSTIN, state.
+  - **Store details:** store name, store code (`id`), address, state, store GSTIN if configured.
+- **GST slabs (apparel):** 5% (CGST 2.5% + SGST 2.5%) for units <= Rs 1000; 12% (CGST 6% + SGST 6%) for units > Rs 1000. Intra-state (default West Bengal) = CGST+SGST; inter-state customer GSTIN/state = IGST.
+- **Default HSN:** `6109` (T-shirts / knitted apparel) unless set per Item in ERPNext.
+- **Invoice numbering:** `{store_id}/{YYYY-YY}/{seq:04d}` (e.g. `ST-RETAIL-01/2026-27/0001`), sequential per business/store/fiscal year.
+- **Tenant (`Business`/`Settings`) + `Store`** must store `gstin`, `address`, `state` (store GSTIN optional). Invoice template + ERPNext Sales Invoice both carry tenant+store identity.
+- **Loyalty points** + **e-invoice IRN** fields included in schema/receipt; live IRP push stubbed until credentials exist.
