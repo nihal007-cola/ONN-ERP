@@ -444,3 +444,48 @@ ONNerp POS must ship complete with full Ginesys-parity features in one continuou
 - **Invoice numbering:** `{store_id}/{YYYY-YY}/{seq:04d}` (e.g. `ST-RETAIL-01/2026-27/0001`), sequential per business/store/fiscal year.
 - **Tenant (`Business`/`Settings`) + `Store`** must store `gstin`, `address`, `state` (store GSTIN optional). Invoice template + ERPNext Sales Invoice both carry tenant+store identity.
 - **Loyalty points** + **e-invoice IRN** fields included in schema/receipt; live IRP push stubbed until credentials exist.
+
+---
+
+## 15. SESSION CHECKPOINT — 2026-12-17 — SHIPPING-READY GST/POS BUILD
+
+### 15.1 India Compliance & ERPNext GST Setup
+- Custom image `onnerp-erpnext:india-compliance` built from `frappe_docker` layered Containerfile with `apps.json` (`erpnext` + `india-compliance` version-15) via `--secret=id=apps_json,src=apps.json` and `--no-cache-filter builder` (Docker ignores secret content in cache key). `compose.yml` ERPNext services (configurator/backend/frontend) now point at this image.
+- Site `onnerp.local`: `india_compliance 15.34.0` installed; `after_install` had partially failed in an earlier in-place attempt so `create_custom_fields` was run manually; `migrate` clean; HSN master populated via `india_compliance.gst_india.setup._create_hsn_codes` (18,687 `GST HSN Code`).
+- Accounts created under `Duties and Taxes - ONNA`: `Output Tax CGST - ONNA`, `Output Tax SGST - ONNA`, `Output Tax IGST - ONNA` (account_type Tax).
+- Item Tax Templates: `GST 5% WB - ONNA`, `GST 12% WB - ONNA`, `GST 5% IGST - ONNA`, `GST 12% IGST - ONNA`.
+- `FG-TEST-001.gst_hsn_code = 61091000` (India Compliance requires 6 or 8 digit HSN; 4-digit rejected with 417).
+- Schema: `stores.state`, `stores.gstin`; `businesses` has legal_name/gst_no/address/state seeded for `BIZ-ONN-001`.
+
+### 15.2 Schema extended (models/pos.py + DB)
+- `POSOrder`: invoice_number, channel, customer_{name,phone,gstin,state}, taxable_value, discount_total, cgst/sgst/igst_total, round_off, grand_total, tenders_json, loyalty_points_earned, einvoice_irn, einvoice_qr, erpnext_credit_note.
+- `POSOrderLine`: hsn_code, tax_rate, cgst/sgst/igst_amount, discount_pct/amount, line_taxable, line_total, fg_code, design_name, color, size.
+- New tables: `pos_promotions`, `pos_gift_vouchers`, `pos_bopis_reservations` (exported from `app/models/__init__.py`).
+
+### 15.3 Backend modules built
+- `app/core/gst.py`: `apparel_tax_rate` (<=1000→5%, >1000→12%), `fetch_erpnext_item_price` (Item Price Standard Selling), `fetch_erpnext_hsn`, `compute_bill_breakdown` (intra CGST/SGST vs inter IGST, line+bill discount, round-off). `DEFAULT_HSN=61091000`.
+- `app/api/v1/pos.py`: `lookup_unit` (real price+HSN+tax_rate), `POST /api/pos/quote` (breakdown + promo/coupon), `_next_invoice_number` (`{store}/{FY}/{seq:04d}`), `pos_sale` rewrite (discount/customer/tenders/channel/invoice#, ERPNext Sales Invoice with price_list_rate + net rate + discount_percentage + item_tax_template + gst_hsn_code submitted; response embeds tenant/store/customer/lines/tenders), `pos_return` rewrite (GST reversal, credit note `{store}/{FY}/CN-####`, ERPNext Credit Note is_return/return_against with discount mirror submitted, unit→IN_STOCK).
+- `app/api/v1/pos_extras.py`: promotions CRUD + `find_active_promo`, gift vouchers issue/balance/`redeem_voucher`, omnichannel `stock-elsewhere`, BOPIS reserve/list/fulfill/cancel.
+- `app/api/v1/pos_reports.py`: `sales-daily`, `gst-summary`, `hsn-summary`, `shift/{session_id}` X/Z report. Mounted in `main.py`.
+- `app/api/v1/labels.py`: batch picker + PDF (A4/thermal/50x25, QR+Code128) + ZPL (`^BQN,2,2` + `^BCN,70`) + CSV; `SCAN_BASE_URL` from settings.
+
+### 15.4 POS frontend (`pos.html` + `pos.js?v=9`)
+- Scan-to-add: keyboard-wedge document buffer, camera modal (native BarcodeDetector + vendored html5-qrcode), QR URL→token normalize, duplicate/wrong-store/godown rejection, remove item.
+- GST billing UI: coupon + bill-discount + customer fields; live `/api/pos/quote` breakdown (taxable/CGST/SGST/IGST/round-off/promo); multi-tender pay modal (CASH/UPI/CARD/GIFT/WALLET/CREDIT + ref); extended `/api/pos/sale` payload; GST tax-invoice receipt (tenant+store header, invoice#, HSN, breakup, tenders, ERPNext ref).
+
+### 15.5 Verified end-to-end (live)
+Purchase → godown → transfer (Material Transfer Stock Entry, purpose=Material Transfer) → sale ₹499 + 5% GST = ₹524 (`ST-RETAIL-01/2026-27/0001`, ERPNext `ACC-SINV` submitted, CGST 12.48/SGST 12.48) → coupon SAVE10 10% sale (`/0002`, discount mirrored in ERPNext: price_list_rate 499, rate 449.1, disc 49.9) → GIFT+CASH split tender (GV-TEST-001 REDEEMED) → return (CN-0001, ERPNext Credit Note is_return submitted, unit→IN_STOCK). Reports return correct totals.
+
+### 15.6 Notes / Deferred
+- Legacy pre-GST test orders (#1–#6) show invoice_number null, 0% rate, HSN UNSPECIFIED — historical only.
+- ERPNext pre-round grand_total vs ONNerp round_off (523.96 vs 524.00) reconciled via round_off field.
+- Git: `erpnext/` ignored (custom-image build recipe to be saved under `app/ops/config/`).
+- **Not yet built**: Tally Bridge (`app/tally/` empty), `seed_dev.py`, POS UI screens for returns/reports/omnichannel (APIs exist), batched end-of-project UI verification (locked rule).
+- Reproducible India Compliance image rebuild: `frappe_docker` layered Containerfile + `apps.json` (`erpnext` + `india-compliance` version-15) with `--secret=id=apps_json,src=apps.json --no-cache-filter builder`.
+
+### 15.7 First commands next session
+1. Commit handover + save custom-image recipe (`app/ops/config/erpnext_custom_apps.json` + README).
+2. Tally Bridge (`app/tally/` XML: Sales Voucher, Credit Note, Stock Transfer, Purchase).
+3. `seed_dev.py` (ERPNext tax/HSN/item + ONNerp stores/users reproducible).
+4. POS UI screens: returns (credit note display), reports views, omnichannel stock-elsewhere/BOPIS.
+5. Batched UI verification pass (all screens in one go per locked rule).
