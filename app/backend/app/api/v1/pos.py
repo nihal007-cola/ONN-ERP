@@ -81,8 +81,32 @@ def create_store(body: StoreIn, db: Session = Depends(get_db), user: User = Depe
     if db.query(Store).filter(Store.id == sid).first():
         raise HTTPException(409, "Store id already exists")
     st = Store(id=sid, business_id=target_biz, name=body.name, type=body.type, address=body.address, is_active=True)
+
+    wh_name = None
+    wh_err = None
+    try:
+        import asyncio
+        from ...erpnext.client import erpnext_client
+        from ...models import Business
+        biz = db.query(Business).filter(Business.id == target_biz).first()
+        company = biz.name if biz else "ONN Apparel"
+        comp_doc = asyncio.run(erpnext_client.get_doc("Company", company))
+        abbr = comp_doc.get("abbr") or ""
+        short_name = body.name.replace(" - " + abbr, "").strip()
+        wh_doc = asyncio.run(erpnext_client.create_doc("Warehouse", {
+            "warehouse_name": short_name,
+            "company": company,
+            "warehouse_type": "Transit" if body.type == "GODOWN" else "Default",
+        }))
+        wh_name = wh_doc.get("name")
+        st.erpnext_warehouse = wh_name
+    except Exception as e:
+        wh_err = str(e)[:200]
+        print("ERPNext Warehouse auto-create failed:", wh_err)
+
     db.add(st); db.commit(); db.refresh(st)
-    return {"id": st.id, "name": st.name, "type": st.type, "business_id": st.business_id}
+    return {"id": st.id, "name": st.name, "type": st.type, "business_id": st.business_id,
+            "erpnext_warehouse": st.erpnext_warehouse, "erpnext_warning": wh_err}
 
 # ---------- Stock Transfers ----------
 class TransferOutIn(BaseModel):
@@ -189,6 +213,9 @@ def pos_sale(body: SaleIn, db: Session = Depends(get_db), user: User = Depends(g
     try:
         import asyncio
         from ...erpnext.client import erpnext_client
+        # resolve store's mapped ERPNext warehouse
+        st_row = db.query(Store).filter(Store.id == body.store_id).first()
+        wh = (st_row.erpnext_warehouse if st_row and st_row.erpnext_warehouse else None) or "Stores - ONNA"
         items_payload = []
         for l in body.lines:
             u = db.query(FGUnit).filter(FGUnit.barcode_id == l.barcode).first()
@@ -198,7 +225,7 @@ def pos_sale(body: SaleIn, db: Session = Depends(get_db), user: User = Depends(g
                 "item_code": item_code,
                 "qty": 1,
                 "rate": l.unit_price,
-                "warehouse": "Stores - ONNA",
+                "warehouse": wh,
             })
         inv = asyncio.run(erpnext_client.create_doc("Sales Invoice", {
             "customer": "Walk-in Customer",

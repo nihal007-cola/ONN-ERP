@@ -108,7 +108,11 @@ def receive_grn(body: GRNCreateIn, db: Session = Depends(get_db), user: User = D
             line = db.query(FGPurchaseLine).filter(FGPurchaseLine.id == item.line_id).first()
             fg = db.query(MasterFG).filter(MasterFG.id == int(line.master_fg_id)).first() if line else None
             item_code = fg.fg_code if fg else "FG-TEST-001"
-            lines_payload.append({"item_code": item_code, "qty": item.received_qty, "rate": float(line.rate), "warehouse": "Stores - ONNA"})
+            # resolve tenant godown warehouse
+            from ...models import Store
+            gd = db.query(Store).filter(Store.business_id == business_id, Store.type == "GODOWN").first()
+            wh = (gd.erpnext_warehouse if gd and gd.erpnext_warehouse else None) or "Stores - ONNA"
+            lines_payload.append({"item_code": item_code, "qty": item.received_qty, "rate": float(line.rate), "warehouse": wh})
         if lines_payload:
             pr = asyncio.run(erpnext_client.create_doc("Purchase Receipt", {
                 "supplier": "Sharma Garments",

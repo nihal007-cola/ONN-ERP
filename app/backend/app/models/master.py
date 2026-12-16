@@ -123,6 +123,7 @@ class Store(Base):
     type = Column(String(20), nullable=False, default="RETAIL") # WAREHOUSE, GODOWN, RETAIL
     address = Column(Text, nullable=True)
     is_active = Column(Boolean, default=True)
+    erpnext_warehouse = Column(String(140), nullable=True)
     created_at = Column(DateTime, server_default=func.now())
 
 # ==============================================================
