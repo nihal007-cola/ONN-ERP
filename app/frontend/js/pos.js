@@ -8,6 +8,9 @@ const POS = {
     sessionId: null,
     cart: [],
     history: [],
+    quote: null,
+    couponCode: '',
+    billDiscount: 0,
 };
 
 function posHeaders(extra = {}) {
@@ -207,8 +210,49 @@ function renderCart() {
             </div>
         `).join('');
     }
-    const total = POS.cart.reduce((s, c) => s + Number(c.unit_price || 0), 0);
+    // refresh quote from backend (GST/discount breakdown)
+    refreshQuote();
+    const total = POS.quote ? Number(POS.quote.grand_total || 0)
+                             : POS.cart.reduce((s, c) => s + Number(c.unit_price || 0), 0);
     document.getElementById('posTotal').textContent = '₹' + total.toFixed(2);
+}
+
+let _quoteTimer = null;
+function refreshQuote() {
+    if (_quoteTimer) clearTimeout(_quoteTimer);
+    _quoteTimer = setTimeout(async () => {
+        const el = document.getElementById('posBreakdown');
+        if (!POS.cart.length) {
+            POS.quote = null;
+            if (el) el.innerHTML = '';
+            document.getElementById('posTotal').textContent = '₹0.00';
+            return;
+        }
+        try {
+            const body = {
+                store_id: POS.storeId,
+                lines: POS.cart.map(c => ({ barcode: c.barcode_id, unit_price: c.unit_price, qty: 1 })),
+                bill_discount: POS.billDiscount || 0,
+                bill_discount_type: 'AMOUNT',
+                coupon_code: POS.couponCode || null,
+                customer_gstin: document.getElementById('posCustGstin')?.value?.trim() || null,
+            };
+            const r = await posApi('/pos/quote', { method: 'POST', body: JSON.stringify(body) });
+            const b = r.breakdown;
+            POS.quote = b;
+            if (el) {
+                const promo = b.promotion ? `<div style="color:#34d399;">Promo: ${b.promotion.name} (-${b.promotion.value}${b.promotion.rule_type.includes('PERCENT')||b.promotion.rule_type==='COUPON'?'%':'₹'})</div>` : '';
+                el.innerHTML = `
+                    <div>Taxable: ₹${Number(b.taxable_value).toFixed(2)}${b.discount_total ? ' · Discount: ₹'+Number(b.discount_total).toFixed(2) : ''}</div>
+                    <div>CGST: ₹${Number(b.cgst_total).toFixed(2)} · SGST: ₹${Number(b.sgst_total).toFixed(2)}${b.igst_total ? ' · IGST: ₹'+Number(b.igst_total).toFixed(2) : ''}</div>
+                    <div>Round-off: ₹${Number(b.round_off).toFixed(2)}</div>
+                    ${promo}`;
+            }
+            document.getElementById('posTotal').textContent = '₹' + Number(b.grand_total).toFixed(2);
+        } catch (e) {
+            // leave cart total as-is on quote failure
+        }
+    }, 150);
 }
 
 function removeCartItem(idx) {
@@ -378,18 +422,51 @@ async function confirmCloseSession() {
 }
 
 // ---------- Payment ----------
+function _payGrandTotal() {
+    return POS.quote ? Number(POS.quote.grand_total || 0)
+                     : POS.cart.reduce((s, c) => s + Number(c.unit_price || 0), 0);
+}
+
+function addTenderRow(method = 'CASH', amount = null, ref = '') {
+    const wrap = document.getElementById('payTenderRows');
+    if (!wrap) return;
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:6px;align-items:center;';
+    row.innerHTML = `
+        <select class="t-method" style="flex:1;padding:8px;border-radius:6px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;">
+            <option>CASH</option><option>UPI</option><option>CARD</option><option>GIFT</option><option>WALLET</option><option>CREDIT</option>
+        </select>
+        <input type="number" class="t-amount" step="0.01" placeholder="Amount" style="width:110px;padding:8px;border-radius:6px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;">
+        <input type="text" class="t-ref" placeholder="Ref/Voucher" style="width:100px;padding:8px;border-radius:6px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;">
+        <button class="btn btn-outline" style="padding:6px 10px;" onclick="this.parentElement.remove(); updatePayChange();">&times;</button>`;
+    wrap.appendChild(row);
+    row.querySelector('.t-method').value = method;
+    const amtEl = row.querySelector('.t-amount');
+    if (amount !== null) amtEl.value = Number(amount).toFixed(2);
+    row.querySelector('.t-ref').value = ref || '';
+    row.querySelector('.t-amount').addEventListener('input', updatePayChange);
+    updatePayChange();
+}
+
+function updatePayChange() {
+    const el = document.getElementById('payChange');
+    if (!el) return;
+    let sum = 0;
+    document.querySelectorAll('#payTenderRows .t-amount').forEach(i => { sum += parseFloat(i.value) || 0; });
+    const total = _payGrandTotal();
+    const diff = sum - total;
+    el.textContent = Math.abs(diff) < 0.01 ? 'Exact ✓' : (diff > 0 ? 'Change: ₹' + diff.toFixed(2) : 'Short: ₹' + Math.abs(diff).toFixed(2));
+    el.style.color = diff >= -0.01 ? '#34d399' : '#ea4335';
+}
+
 function openPayModal(method) {
     if (!POS.cart.length) { showPosMsg('Cart is empty', true); return; }
-    const total = POS.cart.reduce((s, c) => s + Number(c.unit_price || 0), 0);
-    document.getElementById('payMethod').value = method;
-    document.getElementById('payAmount').value = total.toFixed(2);
-    document.getElementById('payChange').textContent = '';
+    const total = _payGrandTotal();
+    document.getElementById('payGrandTotal').textContent = '₹' + total.toFixed(2);
+    const wrap = document.getElementById('payTenderRows');
+    if (wrap) wrap.innerHTML = '';
+    addTenderRow(method === 'SPLIT' ? 'CASH' : method, total);
     document.getElementById('payModal').classList.add('active');
-    const amt = document.getElementById('payAmount');
-    amt.oninput = () => {
-        const diff = (parseFloat(amt.value) || 0) - total;
-        document.getElementById('payChange').textContent = diff >= 0 ? 'Change: ₹' + diff.toFixed(2) : 'Short: ₹' + Math.abs(diff).toFixed(2);
-    };
 }
 
 function genOfflineId() {
@@ -398,18 +475,32 @@ function genOfflineId() {
 }
 
 async function commitSale() {
-    const method = document.getElementById('payMethod').value;
-    const paid = parseFloat(document.getElementById('payAmount').value) || 0;
-    const total = POS.cart.reduce((s, c) => s + Number(c.unit_price || 0), 0);
-    if (paid < total) { showPosMsg('Paid amount is less than total', true); return; }
+    const tenders = [];
+    document.querySelectorAll('#payTenderRows > div').forEach(row => {
+        const method = row.querySelector('.t-method')?.value || 'CASH';
+        const amount = parseFloat(row.querySelector('.t-amount')?.value) || 0;
+        const ref = row.querySelector('.t-ref')?.value?.trim() || null;
+        if (amount > 0) tenders.push({ method, amount, ref });
+    });
+    const total = _payGrandTotal();
+    const sum = tenders.reduce((s, t) => s + t.amount, 0);
+    if (Math.abs(sum - total) > 0.01) { showPosMsg('Tender sum must equal grand total', true); return; }
 
     const payload = {
         store_id: POS.storeId,
         session_id: POS.sessionId,
         offline_id: genOfflineId(),
-        payment_method: method,
-        paid_amount: paid,
-        lines: POS.cart.map(c => ({ barcode: c.barcode_id, unit_price: c.unit_price })),
+        channel: 'STORE',
+        payment_method: tenders.length === 1 ? tenders[0].method : 'SPLIT',
+        paid_amount: sum,
+        lines: POS.cart.map(c => ({ barcode: c.barcode_id, unit_price: c.unit_price, qty: 1 })),
+        tenders,
+        coupon_code: POS.couponCode || null,
+        bill_discount: POS.billDiscount || 0,
+        bill_discount_type: 'AMOUNT',
+        customer_name: document.getElementById('posCustName')?.value?.trim() || null,
+        customer_phone: document.getElementById('posCustPhone')?.value?.trim() || null,
+        customer_gstin: document.getElementById('posCustGstin')?.value?.trim() || null,
     };
 
     document.getElementById('payModal').classList.remove('active');
@@ -417,11 +508,15 @@ async function commitSale() {
         const r = await posApi('/pos/sale', { method: 'POST', body: JSON.stringify(payload) });
         recordHistory(r, payload);
         POS.cart = [];
+        POS.quote = null;
+        POS.couponCode = '';
+        POS.billDiscount = 0;
+        document.getElementById('posCoupon').value = '';
+        document.getElementById('posBillDisc').value = '';
         renderCart();
-        showPosMsg('Sale complete · Order #' + r.order_id + (r.erpnext_invoice ? ' · Inv ' + r.erpnext_invoice : ''));
+        showPosMsg('Sale complete · ' + (r.invoice_number || ('Order #' + r.order_id)));
         printReceipt(r, payload);
     } catch (e) {
-        // offline fallback: queue locally
         queueOfflineSale(payload);
         POS.cart = [];
         renderCart();
@@ -487,22 +582,59 @@ async function flushOfflineQueue() {
 
 // ---------- Receipt Print ----------
 function printReceipt(r, payload) {
-    const w = window.open('', '_blank', 'width=360,height=600');
+    const w = window.open('', '_blank', 'width=380,height=700');
     if (!w) return;
-    const lines = payload.lines.map(l => `<tr><td>${l.barcode}</td><td>₹${Number(l.unit_price).toFixed(2)}</td></tr>`).join('');
-    w.document.write(`<html><head><title>Receipt #${r.order_id}</title>
-      <style>body{font-family:monospace;padding:10px;font-size:12px;}table{width:100%;border-collapse:collapse;}td,th{padding:2px 0;text-align:left;}</style>
-      </head><body>
-      <h3>ONNerp POS</h3>
-      <div>Store: ${POS.storeId}</div>
-      <div>Order #${r.order_id} · ${payload.payment_method}</div>
-      <div>${new Date().toLocaleString()}</div>
+    const t = r.tenant || {};
+    const st = r.store || {};
+    const cust = r.customer || {};
+    const lines = (r.lines || []).map(l => {
+        const disc = l.discount_amount ? ` (-₹${Number(l.discount_amount).toFixed(2)})` : '';
+        return `<tr>
+            <td>${l.design_name || l.fg_code || l.barcode_id}<br><span style="font-size:10px;color:#555;">${l.barcode_id} · HSN ${l.hsn_code || '-'} · ${l.tax_rate}%</span></td>
+            <td style="text-align:right;">${l.qty}<br>₹${Number(l.unit_price).toFixed(2)}${disc}</td>
+        </tr>`;
+    }).join('');
+    const tenders = (r.tenders || []).map(tn => `<div>${tn.method}${tn.ref ? ' (' + tn.ref + ')' : ''}: ₹${Number(tn.amount).toFixed(2)}</div>`).join('');
+    const gstBlock = r.igst
+        ? `<div>IGST: ₹${Number(r.igst).toFixed(2)}</div>`
+        : `<div>CGST: ₹${Number(r.cgst).toFixed(2)} &nbsp; SGST: ₹${Number(r.sgst).toFixed(2)}</div>`;
+
+    w.document.write(`<html><head><title>Invoice ${r.invoice_number || r.order_id}</title>
+      <style>
+        body{font-family:monospace;padding:10px;font-size:12px;color:#000;}
+        .hdr{text-align:center;margin-bottom:6px;}
+        .hdr h3{margin:0;font-size:15px;}
+        .hdr div{font-size:11px;}
+        table{width:100%;border-collapse:collapse;margin:6px 0;}
+        td,th{padding:3px 0;text-align:left;vertical-align:top;border-bottom:1px dashed #999;}
+        .tot{display:flex;justify-content:space-between;font-weight:bold;margin-top:4px;}
+        .row{display:flex;justify-content:space-between;font-size:11px;}
+        hr{border:none;border-top:1px dashed #333;margin:5px 0;}
+      </style></head><body>
+      <div class="hdr">
+        <h3>${t.legal_name || t.name || 'ONN Apparel'}</h3>
+        <div>${t.address || ''}</div>
+        <div>GSTIN: ${t.gstin || '-'} · ${t.state || ''}</div>
+      </div>
       <hr>
-      <table><thead><tr><th>Barcode</th><th>Amount</th></tr></thead><tbody>${lines}</tbody></table>
+      <div><b>Store:</b> ${st.name || st.id || POS.storeId} (${st.id || ''})</div>
+      <div>${st.address || ''}${st.gstin ? ' · GSTIN: ' + st.gstin : ''}</div>
       <hr>
-      <div><b>Total: ₹${Number(r.total).toFixed(2)}</b></div>
-      ${r.erpnext_invoice ? `<div>ERPNext Invoice: ${r.erpnext_invoice}</div>` : ''}
-      <p>Thank you!</p>
+      <div><b>Tax Invoice:</b> ${r.invoice_number || ('#' + r.order_id)}</div>
+      <div>Date: ${new Date().toLocaleString()}</div>
+      ${cust.name ? `<div>Customer: ${cust.name}${cust.phone ? ' · ' + cust.phone : ''}${cust.gstin ? ' · GSTIN: ' + cust.gstin : ''}</div>` : ''}
+      <hr>
+      <table><thead><tr><th>Item</th><th style="text-align:right;">Qty / Rate</th></tr></thead><tbody>${lines}</tbody></table>
+      <div class="row"><span>Taxable</span><span>₹${Number(r.taxable).toFixed(2)}</span></div>
+      ${r.discount_total ? `<div class="row"><span>Discount</span><span>-₹${Number(r.discount_total).toFixed(2)}</span></div>` : ''}
+      ${gstBlock}
+      <div class="row"><span>Round-off</span><span>₹${Number(r.round_off || 0).toFixed(2)}</span></div>
+      <hr>
+      <div class="tot"><span>GRAND TOTAL</span><span>₹${Number(r.total).toFixed(2)}</span></div>
+      <hr>
+      <div style="font-size:11px;"><b>Tenders</b>${tenders || '<div>' + (payload.payment_method || 'CASH') + '</div>'}</div>
+      ${r.erpnext_invoice ? `<hr><div style="font-size:10px;color:#555;">ERPNext: ${r.erpnext_invoice}</div>` : ''}
+      <p style="text-align:center;font-size:11px;">Thank you!</p>
       <script>window.onload=function(){window.print();}<\/script>
       </body></html>`);
     w.document.close();
@@ -541,3 +673,5 @@ async function confirmStoreSelection() {
 }
 
 window.confirmStoreSelection = confirmStoreSelection;
+window.addTenderRow = addTenderRow;
+window.updatePayChange = updatePayChange;

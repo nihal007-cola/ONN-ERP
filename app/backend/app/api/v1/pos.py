@@ -8,7 +8,7 @@ import io, base64
 
 from ...db.database import get_db
 from ...security.auth import get_current_user, current_business_id
-from ...models import User, FGUnit, Store, MasterFG
+from ...models import User, FGUnit, Store, MasterFG, Business
 from ...models.pos import StockTransfer, POSSession, POSOrder, POSOrderLine
 
 router = APIRouter(prefix="/api", tags=["POS"])
@@ -533,11 +533,39 @@ def pos_sale(body: SaleIn, db: Session = Depends(get_db), user: User = Depends(g
     except Exception as e:
         print("ERPNext Sales Invoice push failed:", str(e)[:300])
 
+    biz = db.query(Business).filter(Business.id == business_id).first()
+    tenant_block = {
+        "id": business_id,
+        "name": getattr(biz, "name", None) or "ONN Apparel",
+        "legal_name": getattr(biz, "legal_name", None) or getattr(biz, "name", None) or "ONN Apparel",
+        "address": getattr(biz, "address", None) or "",
+        "state": getattr(biz, "state", None) or "West Bengal",
+        "gstin": getattr(biz, "gst_no", None) or "",
+    }
+    store_block = {
+        "id": body.store_id,
+        "name": getattr(st_row, "name", None) or body.store_id,
+        "address": getattr(st_row, "address", None) or "",
+        "state": getattr(st_row, "state", None) or "West Bengal",
+        "gstin": getattr(st_row, "gstin", None) or "",
+    }
     return {
         "success": True, "order_id": order.id, "invoice_number": order.invoice_number,
         "total": b["grand_total"], "taxable": b["taxable_value"],
         "cgst": b["cgst_total"], "sgst": b["sgst_total"], "igst": b["igst_total"],
         "round_off": b["round_off"], "erpnext_invoice": order.erpnext_invoice,
+        "discount_total": b["discount_total"],
+        "lines": b["lines"],
+        "tenders": tenders_list,
+        "tenant": tenant_block,
+        "store": store_block,
+        "customer": {
+            "name": body.customer_name or "Walk-in Customer",
+            "phone": body.customer_phone or "",
+            "gstin": body.customer_gstin or "",
+            "state": body.customer_state or tenant_block["state"],
+        },
+        "is_interstate": b["is_interstate"],
     }
 
 # ---------- POS Lookup by barcode or token ----------

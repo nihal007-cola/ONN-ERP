@@ -83,7 +83,17 @@
       <div class="pos-cart" id="posCart">
         <div style="text-align:center;color:#8b949e;padding:24px;">Cart is empty. Scan a unit to begin.</div>
       </div>
+      <div class="pos-meta-fields" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+        <input type="text" id="posCoupon" placeholder="Coupon code (optional)" style="padding:8px;border-radius:6px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;font-size:13px;" onchange="POS.couponCode=this.value.trim();refreshQuote();">
+        <input type="number" id="posBillDisc" placeholder="Bill discount ₹" step="0.01" style="padding:8px;border-radius:6px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;font-size:13px;" onchange="POS.billDiscount=parseFloat(this.value)||0;refreshQuote();">
+      </div>
+      <div class="pos-cust-fields" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px;">
+        <input type="text" id="posCustName" placeholder="Customer name (optional)" style="padding:6px;border-radius:6px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;font-size:12px;">
+        <input type="text" id="posCustPhone" placeholder="Phone" style="padding:6px;border-radius:6px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;font-size:12px;">
+        <input type="text" id="posCustGstin" placeholder="GSTIN (B2B)" style="padding:6px;border-radius:6px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;font-size:12px;">
+      </div>
       <div class="pos-summary">
+        <div id="posBreakdown" style="font-size:12px;color:#8b949e;margin-bottom:6px;"></div>
         <div class="pos-total-row"><span>Total</span><span id="posTotal">₹0.00</span></div>
         <div class="pos-pay-btns">
           <button class="btn btn-success" onclick="openPayModal('CASH')">💵 Cash</button>
@@ -111,15 +121,12 @@
   <div class="modal-box" style="max-width:400px;">
     <button class="modal-close" onclick="closeModal('payModal')">&times;</button>
     <h2><i class="fas fa-money-bill"></i> Payment</h2>
-    <div class="form-group">
-      <label>Payment Method</label>
-      <select id="payMethod"><option>CASH</option><option>UPI</option><option>CARD</option><option>SPLIT</option></select>
+    <div style="font-size:14px;color:#8b949e;margin-bottom:8px;">Grand Total: <b id="payGrandTotal" style="color:#e6edf3;">₹0.00</b></div>
+    <div id="payTenderRows" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:8px 0;">
+      <button class="btn btn-outline" style="padding:6px 12px;font-size:13px;" onclick="addTenderRow()">+ Add Tender</button>
+      <span id="payChange" style="font-size:14px;color:#34d399;"></span>
     </div>
-    <div class="form-group">
-      <label>Amount Received</label>
-      <input type="number" id="payAmount" step="0.01" inputmode="decimal" style="font-size:20px;padding:12px;">
-    </div>
-    <div id="payChange" style="font-size:15px;margin:8px 0;color:#34d399;"></div>
     <div style="display:flex;gap:8px;justify-content:flex-end;">
       <button class="btn btn-outline" onclick="closeModal('payModal')">Cancel</button>
       <button class="btn btn-success" onclick="commitSale()">Complete Sale</button>
@@ -191,6 +198,6 @@
 </div>
 
 <script src="/static/js/vendor/html5-qrcode.min.js"></script>
-<script src="/static/js/pos.js?v=6"></script>
+<script src="/static/js/pos.js?v=9"></script>
 </body>
 </html>
