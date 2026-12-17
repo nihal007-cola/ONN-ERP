@@ -489,3 +489,57 @@ Purchase → godown → transfer (Material Transfer Stock Entry, purpose=Materia
 3. `seed_dev.py` (ERPNext tax/HSN/item + ONNerp stores/users reproducible).
 4. POS UI screens: returns (credit note display), reports views, omnichannel stock-elsewhere/BOPIS.
 5. Batched UI verification pass (all screens in one go per locked rule).
+
+---
+
+## 16. LOCKED SCOPE — FG INWARD/OUTWARD, BIN/RACK, B2B vs B2C BILLING, PURCHASE (FG) (2026-12-17)
+
+### 16.1 Bin/Rack on every inward — optional, any store
+- **Every FG inward at ANY store** (master godown OR retail store) must carry an **optional** bin/rack location:
+  - Manufacturing → FG Inspection PASS (mint into master godown)
+  - Purchase (FG) → GRN (mint into master godown)
+  - Retail Store GRN / transfer-in (inward at a retail store)
+  - Any future inward
+- **Optional** — leaving it blank must NOT block the inward. User fills when they organise by rack/bin, skips when they don't.
+- Schema: `fg_units.bin_location` (nullable string) — set at inward time, editable later on the unit's inventory row.
+
+### 16.2 FG Outward — two paths
+**(A) B2B / bulk sale from tenant after manufacturing:**
+- Buyer Order drives the bulk sale. Dispatch against the buyer PO **decrements remaining PO qty per size-cell**.
+- Existing dispatch flow inspected: `#dispatchModal` (index.html:1941–1989) currently shows flat `# | FG | Color | FG Qty | Dispatch Qty` (no size matrix). Backend: `GET /api/fg-inventory/dispatch-data/{buyer_order_id}`, `POST /api/fg-inventory/dispatch` (`fg_inventory.py`), frontend `submitDispatch()` (app.js:4321).
+- **Target (to build):** dispatch modal shows the **bulk size matrix** — rows = Design No + Colour, columns = Sizes (`Settings.default_sizes`), cells = remaining PO qty per size + dispatch qty per size.
+- **Auto-pick**: units are auto-picked from godown `IN_STOCK` by design+colour+size to fulfil the dispatch qty. **No barcode scanning needed** for B2B dispatch — but every picked physical piece still has its own individual barcode (`fg_units.barcode_id`) assigned, and gets marked dispatched (`SOLD`/`DISPATCHED`) against the PO.
+- **B2B billing = bulk matrix layout**: design+colour rows, size columns, qty in cells (standard bulk convention).
+
+**(B) Retail sale (B2C):**
+- Retail billing = **piece-wise**: each physical piece scanned by its own barcode → one cart line per unit (already built in POS).
+- Flow: manufacturing FG → master godown → transfer to retail store → POS sale. Already built (Material Transfer Stock Entry + POS).
+
+**Invariant:** Regardless of B2B (bulk matrix) vs B2C (piece-wise) billing presentation, **every physical FG piece has its own internal individual barcode** minted once at tenant stock build (Manufacturing FG Inspection PASS or Purchase GRN). Never minted at store.
+
+### 16.3 godown → retail store: Internal Transfer (GST decision)
+- **Ginesys model**: warehouse↔store is a Stock Transfer, not a B2B sale. GST applies only when transfer is inter-state or between separate GSTINs (distinct persons); same-state same-GSTIN transfer is not a supply → Delivery Challan only.
+- **ONNerp decision**: godown → retail store (same state West Bengal, same GSTIN `19BAWPN9916R1Z6`) = **Internal Stock Transfer — Delivery Challan only, no GST invoice, no ERPNext Sales Invoice**. Stock moves via Material Transfer Stock Entry (built).
+- **Godown → external Buyer (B2B)** = **B2B Sale** — GST invoice + Delivery Challan + (v2) e-way bill, against Buyer PO matrix, auto-pick units.
+- **Branch rule**: if store state != tenant state OR store GSTIN != tenant GSTIN → transfer becomes taxable supply → GST invoice + e-way bill.
+- **Challan + e-Way Bill**: B2B dispatch needs Delivery Challan now; e-Way Bill wiring is **v2** (stubbed).
+
+### 16.4 Retail Price gate
+- **Retail price is per Design + Colour** (NOT per SKU/fg_code).
+- Add a **"Set Retail Price" action button** in the FG warehouse main inventory (master godown) screen.
+- **Hard gate**: no stock transfer from tenant master godown to anywhere (store or B2B) unless the SKU/design+colour has a retail price set (non-null, >0).
+- Price written to ONNerp (`MasterFG` / design+colour) **and** pushed to ERPNext `Item Price` (Standard Selling) so quotes/invoices stay in sync. (Confirm exact storage field when building.)
+
+### 16.5 Purchase (FG) tab — full UI
+- Build the entire Purchase (FG) UI: Vendor PO create + list + Purchase GRN receive.
+- **GRN screen** includes the **optional bin/rack** field for inwarded FG units.
+- **Vendor modal same as RM modal** — FG supplier list populated from the **unified party** (`master_data`, category `FG_SUPPLIER`).
+- Backend already exists: `purchase.py` — `GET /api/purchase/vendors`, `POST /api/purchase/po`, `GET /api/purchase/pos`, `POST /api/purchase/grn`.
+
+### 16.6 Next build order (from this scope)
+1. Inspect current `submitDispatch()` + `fg_inventory.py` dispatch handler (payload shape, size handling).
+2. Bin/rack: add `fg_units.bin_location` + wire into FG Inspection PASS, Purchase GRN, Retail Store GRN inward, plus inventory row edit.
+3. Retail Price: `Set Retail Price` action + gate on transfer-out / dispatch.
+4. B2B dispatch rework: size-matrix modal + auto-pick units + PO remaining-qty decrement + Delivery Challan (no GST for internal; GST invoice for external buyer).
+5. B2B bulk-matrix invoice layout (design+colour rows, size columns).
+6. Purchase (FG) UI tab (Vendor PO + GRN with bin/rack, unified supplier modal).
