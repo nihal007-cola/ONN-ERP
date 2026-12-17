@@ -257,8 +257,9 @@ def get_fg_inspection_detail(
     ).order_by(models.FGInspectionRecord.id.desc()).all()
     latest_insp_by_fg = {}
     for ins in inspections:
-        if ins.fg_key not in latest_insp_by_fg:
-            latest_insp_by_fg[ins.fg_key] = ins
+        key = (ins.fg_key, (getattr(ins, 'size', None) or ''))
+        if key not in latest_insp_by_fg:
+            latest_insp_by_fg[key] = ins
     
     # Fail count per buyer order
     fail_count = db.query(models.FGInspectionRecord).filter(
@@ -272,21 +273,41 @@ def get_fg_inspection_detail(
         ed = entry.extra_data or {}
         design = ed.get('fgDesign', '')
         color = ed.get('fgColor', '')
-        order_qty = fg_order_qty.get(fg_key, 0)
-        latest = latest_insp_by_fg.get(fg_key)
-        
-        fgs.append({
-            'fgKey': fg_key,
-            'design': design,
-            'color': color,
-            'orderQty': order_qty,
-            'presentedQty': float(latest.presented_qty or 0) if latest else 0,
-            'inspectedQty': float(latest.inspected_qty or 0) if latest else 0,
-            'minor': int(latest.minor_defects or 0) if latest else 0,
-            'major': int(latest.major_defects or 0) if latest else 0,
-            'critical': int(latest.critical_defects or 0) if latest else 0,
-            'lastStatus': latest.status if latest else None,
-        })
+        grid_row = ed.get('gridRow') or []
+        sizes = ed.get('sizes') or []
+        # PO size cells live in grid_row[3 .. len-4] aligned with sizes
+        size_qty = []
+        if isinstance(grid_row, list) and len(grid_row) > 4 and sizes:
+            size_end = len(grid_row) - 4
+            for i, sz in enumerate(sizes):
+                idx = 3 + i
+                if idx >= size_end:
+                    break
+                try:
+                    q = float(grid_row[idx] or 0)
+                except (TypeError, ValueError):
+                    q = 0
+                if q > 0:
+                    size_qty.append((str(sz), q))
+        if not size_qty:
+            # fallback: single row with aggregate order qty (legacy)
+            order_qty = fg_order_qty.get(fg_key, 0)
+            size_qty = [('', order_qty)]
+        for sz, order_qty in size_qty:
+            latest = latest_insp_by_fg.get((fg_key, sz))
+            fgs.append({
+                'fgKey': fg_key,
+                'size': sz,
+                'design': design,
+                'color': color,
+                'orderQty': order_qty,
+                'presentedQty': float(latest.presented_qty or 0) if latest else 0,
+                'inspectedQty': float(latest.inspected_qty or 0) if latest else 0,
+                'minor': int(latest.minor_defects or 0) if latest else 0,
+                'major': int(latest.major_defects or 0) if latest else 0,
+                'critical': int(latest.critical_defects or 0) if latest else 0,
+                'lastStatus': latest.status if latest else None,
+            })
     
     return {
         'success': True,
@@ -342,26 +363,28 @@ def submit_fg_inspection(
         records_to_add = []
         for r in rows:
             fg_key = r.get('fgKey', '')
+            size = (r.get('size') or '').strip()
             order_qty = float(r.get('orderQty', 0) or 0)
             presented = float(r.get('presentedQty', 0) or 0)
             inspected = float(r.get('inspectedQty', 0) or 0)
             minor = int(r.get('minor', 0) or 0)
             major = int(r.get('major', 0) or 0)
             critical = int(r.get('critical', 0) or 0)
-            
+            bin_loc = (r.get('binLocation') or '').strip()
+
             if not fg_key:
                 return {'success': False, 'message': 'FG key missing in row'}
-            
+
             if order_qty > 0:
                 min_presented = order_qty * 0.95
                 max_presented = order_qty * 1.05
                 if presented < min_presented - 0.01 or presented > max_presented + 0.01:
-                    return {'success': False, 'message': f'Presented qty for {fg_key} must be within ±5% of Order Qty ({min_presented:.2f} - {max_presented:.2f})'}
-            
+                    return {'success': False, 'message': f'Presented qty for {fg_key} size {size} must be within ±5% of Order Qty ({min_presented:.2f} - {max_presented:.2f})'}
+
             if inspected > presented + 0.01:
-                return {'success': False, 'message': f'Inspected qty cannot exceed Presented qty for {fg_key}'}
-            
-            records_to_add.append(models.FGInspectionRecord(
+                return {'success': False, 'message': f'Inspected qty cannot exceed Presented qty for {fg_key} size {size}'}
+
+            rec = models.FGInspectionRecord(
                 business_id=business_id,
                 inspection_id=f"FG-INSP-{_uuid.uuid4().hex[:6].upper()}",
                 buyer_order_id=buyer_order_id,
@@ -374,7 +397,9 @@ def submit_fg_inspection(
                 critical_defects=critical,
                 status='PASSED' if decision == 'PASS' else 'FAILED',
                 inspector=inspector,
-            ))
+            )
+            rec.size = size or None
+            records_to_add.append(rec)
         
         for rec in records_to_add:
             db.add(rec)
@@ -394,15 +419,22 @@ def submit_fg_inspection(
             from ... import models as _m
             for r in rows:
                 fg_key = r.get('fgKey', '')
+                size_val = (r.get('size') or '').strip()
                 inspected_qty = float(r.get('inspectedQty', 0) or 0)
                 parts = fg_key.split('|')
                 design = parts[1] if len(parts) > 1 else ''
                 color = parts[2] if len(parts) > 2 else ''
-                existing = db.query(_m.FGInventory).filter(
+                q = db.query(_m.FGInventory).filter(
                     _m.FGInventory.business_id == business_id,
                     _m.FGInventory.buyer_order_id == buyer_order_id,
-                    _m.FGInventory.fg_key == fg_key
-                ).first()
+                    _m.FGInventory.fg_key == fg_key,
+                )
+                # match by garment_size (NULL-safe)
+                if size_val:
+                    q = q.filter(_m.FGInventory.garment_size == size_val)
+                else:
+                    q = q.filter(_m.FGInventory.garment_size.is_(None))
+                existing = q.first()
                 if existing:
                     existing.quantity_produced = float(existing.quantity_produced or 0) + inspected_qty
                     existing.quantity_passed = float(existing.quantity_passed or 0) + inspected_qty
@@ -416,6 +448,7 @@ def submit_fg_inspection(
                         buyer_order_id=buyer_order_id,
                         design_name=design,
                         color=color,
+                        garment_size=size_val or None,
                         quantity_produced=inspected_qty,
                         quantity_inspected=inspected_qty,
                         quantity_passed=inspected_qty,
@@ -432,6 +465,8 @@ def submit_fg_inspection(
             import math
             for r in rows:
                 fg_key = r.get('fgKey', '')
+                size_val = (r.get('size') or '').strip()
+                bin_loc = (r.get('binLocation') or '').strip() or None
                 passed = int(math.floor(float(r.get('inspectedQty', 0) or 0)))
                 if passed <= 0:
                     continue
@@ -464,6 +499,8 @@ def submit_fg_inspection(
                         source='PRODUCTION',
                         buyer_order_id=buyer_order_id,
                         status='IN_STOCK',
+                        size=size_val or None,
+                        bin_location=bin_loc,
                     ))
             db.commit()
             
