@@ -155,6 +155,7 @@ class InternalFGOrder(Base):
     fg_key = Column(String(100), nullable=False, index=True)
     unit_number = Column(Integer, default=1)
     quantity = Column(Numeric(15, 4), default=0)
+    size = Column(String(20), nullable=True)  # per-size (Option A)
     production_status = Column(String(30), default="PENDING")  # PENDING, IN_PROGRESS, COMPLETED
     worker_assigned = Column(String(100), nullable=True)
     line_assigned = Column(String(100), nullable=True)
@@ -234,6 +235,7 @@ class FGInspectionRecord(Base):
     inspection_id = Column(String(50), nullable=False, unique=True, index=True)
     buyer_order_id = Column(String(50), nullable=False, index=True)
     fg_key = Column(String(100), nullable=False, index=True)
+    size = Column(String(20), nullable=True)  # per-size (Option A)
     order_qty = Column(Numeric(15, 4), default=0)
     presented_qty = Column(Numeric(15, 4), default=0)
     inspected_qty = Column(Numeric(15, 4), default=0)
@@ -269,6 +271,7 @@ class DispatchRecord(Base):
     fg_key = Column(String(100), nullable=False, index=True)
     design_name = Column(String(200), nullable=True)
     color = Column(String(50), nullable=True)
+    size = Column(String(20), nullable=True)  # per-size dispatch (Option A)
     fg_qty = Column(Numeric(15, 4), default=0)
     dispatch_qty = Column(Numeric(15, 4), default=0)
     dispatched_by = Column(String(100), nullable=True)

@@ -81,6 +81,7 @@ class MasterFG(Base):
     design_name = Column(String(200), nullable=False)
     color = Column(String(50), nullable=False)
     size = Column(String(20), nullable=True, default="FREE")
+    retail_price = Column(Numeric(10, 2), nullable=True)  # per design+colour; gate for transfer/dispatch
     status = Column(String(20), default="DRAFT")  # DRAFT, ACTIVE, OBSOLETE, REPLACED
     created_date = Column(DateTime, server_default=func.now())
     last_used = Column(DateTime, nullable=True)
@@ -143,4 +144,6 @@ class FGUnit(Base):
     source = Column(String(20), nullable=False) # PRODUCTION or PURCHASE
     buyer_order_id = Column(String(50), nullable=True) # if PRODUCTION
     status = Column(String(20), default="IN_STOCK") # IN_STOCK, IN_TRANSIT, SOLD, RETURNED
+    size = Column(String(20), nullable=True)  # per-piece size (Option A)
+    bin_location = Column(String(100), nullable=True)  # optional rack/bin at inward
     minted_at = Column(DateTime, server_default=func.now())
