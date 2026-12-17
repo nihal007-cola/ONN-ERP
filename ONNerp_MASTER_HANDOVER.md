@@ -543,3 +543,34 @@ Purchase → godown → transfer (Material Transfer Stock Entry, purpose=Materia
 4. B2B dispatch rework: size-matrix modal + auto-pick units + PO remaining-qty decrement + Delivery Challan (no GST for internal; GST invoice for external buyer).
 5. B2B bulk-matrix invoice layout (design+colour rows, size columns).
 6. Purchase (FG) UI tab (Vendor PO + GRN with bin/rack, unified supplier modal).
+
+---
+
+## 17. LOCKED — OPTION A: SIZE AS FIRST-CLASS ATTRIBUTE THROUGH THE FG CHAIN (2026-12-17)
+
+### 17.1 Decision
+- **Option A confirmed**: size flows through the entire chain: `BuyerOrder grid → InternalFGOrder → FGInspectionRecord → FGInventory → MasterFG/FGUnit → Dispatch`.
+- **FG inspection screen shows per-size rows** (design + colour + size, presented/inspected qty) pulled from the PO size grid (`ActivityLedger.extra_data.gridRow` + `sizes`).
+- **MasterFG granularity = 2i**: `MasterFG` stays **one row per (design, colour)**; retail price gate is per design+colour on `MasterFG`; **`FGUnit.size`** carries the per-piece size (added directly to `fg_units`). `FGInventory.garment_size` populated per size row (column already exists).
+
+### 17.2 Current gap (why Option A is needed)
+- `fg_key = {serial}|{design}|{colour}` — **no size** (`buyer_order.py:141,560`).
+- PO size grid exists only in `ActivityLedger.extra_data.gridRow` (cells `row[3]…row[-4]`) + `sizes` list.
+- `InternalFGOrder`, `FGInspectionRecord`, `FGInventory` (garment_size never populated), `MasterFG` (size never populated), `FGUnit` — all size-blind today.
+- `fg_units.bin_location` does not exist; `FGInventory.location` exists but never set.
+
+### 17.3 Schema changes to make
+1. `fg_units.size` VARCHAR(20) nullable — per-piece size.
+2. `fg_units.bin_location` VARCHAR(100) nullable — optional bin/rack at inward.
+3. `master_fg.retail_price` NUMERIC(10,2) nullable — retail price per design+colour (gate).
+4. Populate `FGInventory.garment_size` (column exists).
+5. Check/add size column on `FGInspectionRecord` / `InternalFGOrder` if missing.
+
+### 17.4 Code changes (order)
+1. FG inspection data endpoint → emit per-size rows (expand PO grid: one row per size with orderQty per size).
+2. FG inspection PASS → FGInventory per (fg_key, garment_size); FGUnit mint sets `size` + optional `bin_location`.
+3. FG Inventory UI → per-size display + "Set Retail Price" action (writes `MasterFG.retail_price` + pushes ERPNext Item Price).
+4. Retail price gate → block transfer-out/dispatch if `MasterFG.retail_price` null/0.
+5. Dispatch modal rework → size-matrix (rows design+colour, cols sizes, cells PO remaining per size) + auto-pick fg_units by size from godown + decrement PO grid remaining per size + Delivery Challan (no GST internal / GST invoice external buyer).
+6. Bin/rack optional on all inward forms (FG Inspection PASS, Purchase GRN, Store GRN) → `fg_units.bin_location`.
+7. Purchase (FG) UI tab (Vendor PO + GRN with bin/rack, unified party modal).
