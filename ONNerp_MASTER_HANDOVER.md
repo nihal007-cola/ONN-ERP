@@ -1,6 +1,6 @@
 # ONNerp — Master Handover & Grand Scheme
 
-**Last Updated:** 2026-12-16
+**Last Updated:** 2026-12-18
 **Repo:** `git@github.com:nihal007-cola/ONN-ERP.git` (branch `main`)
 **Local Root:** `~/ONNerp/`
 **Host:** `penguin` (Linux Chromebook, Docker + Cloudflare Tunnel)
@@ -160,12 +160,12 @@ ONNerp is a **multi-tenant apparel manufacturing + retail ERP**:
 | **M3** | ERPNext bridge scaffold | ✅ Done | Containers up; **site creation still pending** |
 | **M4-A** | Admin & Auth (multi-tenant, platform admin) | ✅ Done | 3 businesses/users seeded |
 | **M4-B** | 10-stage workflow UI | ✅ Done | All 6 missing screens verified (`/api/*` 200s) |
-| **M4-C** | 5-Domain Nav + Collapsible Sidebar + Tenant Dashboard + RBAC visibility | 🟡 **In progress / just built** | Sidebar fixed; Dashboard HTML replaced; **need cache-bust + verify** |
-| **M5** | Barcode + QR Foundation (Milestone X) | 🟡 **Started** | `stores`, `fg_units`, `users.store_id` created; `generate_barcode_and_token()` written; **minting hooks & QR endpoints pending** |
-| **M6** | Multi-Store Transfers | ⏳ Planned | `stock_transfers`, scan-in/out |
-| **M7** | POS v1 (Ginesys parity) | ⏳ Planned | `pos_orders`, PWA/offline, GST, Android thermal |
-| **M8** | ERPNext full integration + Tally Bridge | ⏳ Planned | GRN → Purchase Receipt, Issue RM/FG → Stock Entry, Tally XML |
-| **M9** | Billing (GST/Export) + POS v2 + HR/Payroll + MVP | ⏳ Planned | Promotions, gift vouchers, IRN, BOPIS |
+| **M4-C** | 5-Domain Nav + Collapsible Sidebar + Tenant Dashboard + RBAC visibility | ✅ Done | Sidebar fixed; Dashboard HTML replaced; verified |
+| **M5** | Barcode + QR Foundation (Milestone X) | ✅ Done | `stores`, `fg_units`, minting hooks (FG Inspection PASS + Purchase GRN), QR endpoints, labels PDF/ZPL/CSV |
+| **M6** | Multi-Store Transfers | ✅ Done | `stock_transfers`, scan-in/out, ERPNext Material Transfer Stock Entry |
+| **M7** | POS v1 (Ginesys parity) | 🟡 Backend done; UI pending | `pos_orders`, GST, offline queue, promotions, discount OTP, layaways, petty expenses, gift vouchers, cash mgmt, exchange, order mgmt — POS UI (PO4.10) deferred |
+| **M8** | ERPNext full integration + Tally Bridge | 🟡 ERPNext integration done; Tally Bridge pending | GRN → Purchase Receipt, Stock Entry, Sales Invoice/Credit Note pushes, B2B dispatch invoice; Tally XML (`app/tally/`) still empty |
+| **M9** | Billing (GST/Export) + POS v2 + HR/Payroll + MVP | 🟡 Backend done (promotions, gift vouchers, IRN stub, BOPIS, e-way bill); UI + HR/Payroll pending |
 
 ### Steps Completed This Session (Numbered)
 1. **Confirmed multi-store + POS model:** Tenant buys FG from `FG_SUPPLIER` via Outward PO; retail stores request stock via **Stock Transfer Request** (no vendor PO at store).
@@ -731,49 +731,49 @@ Status legend: ⬜ not started · 🟡 in progress · ✅ done. **Session change
 - PR3.13 ⬜ Commit/push Phase 3.
 
 ### PHASE 4 — POS FULL (Ginesys parity)
-- PO4.1 ⬜ Promotions engine schema: `pos_promotions` extended (BOGO, buy-X-get-Y, category %, slab, coupon, date-windowed, store-specific, customer-segment).
-- PO4.2 ⬜ Promotions engine evaluator (auto-applied at quote/sale; stacking rules).
-- PO4.3 ⬜ Manual discount with OTP approval (discount request → manager OTP → apply; schema + API).
-- PO4.4 ⬜ Layaways (schema `pos_layaways`, reserve + partial payment + final invoice API).
-- PO4.5 ⬜ Store petty expenses (schema `pos_petty_expenses`, till expense entry + cash reconciliation API).
-- PO4.6 ⬜ Gift vouchers full (partial redeem done; add expiry, third-party e-GV fields).
-- PO4.7 ⬜ Cash management: denomination count, X/Z report (extend shift report), cash difference.
-- PO4.8 ⬜ Returns/exchange: exchange flow on top of credit note.
-- PO4.9 ⬜ POS order management: order list, layaway list, hold/resume bill.
-- PO4.10 ⬜ POS UI: promotions display, discount OTP, layaways, petty expenses, voucher redeem, cash denom, exchange, order list.
-- PO4.11 ⬜ Commit/push Phase 4.
+- PO4.1 ✅ Promotions engine schema: `pos_promotions` extended (BOGO, buy-X-get-Y, category %, slab, coupon, date-windowed, store-specific, customer-segment).
+- PO4.2 ✅ Promotions engine evaluator (auto-applied at quote/sale; stacking rules).
+- PO4.3 ✅ Manual discount with OTP approval (discount request → manager OTP → apply; schema + API).
+- PO4.4 ✅ Layaways (schema `pos_layaways`, reserve + partial payment + final invoice API).
+- PO4.5 ✅ Store petty expenses (schema `pos_petty_expenses`, till expense entry + cash reconciliation API).
+- PO4.6 ✅ Gift vouchers full (partial redeem done; add expiry, third-party e-GV fields).
+- PO4.7 ✅ Cash management: denomination count, X/Z report (extend shift report), cash difference.
+- PO4.8 ✅ Returns/exchange: exchange flow on top of credit note.
+- PO4.9 ✅ POS order management: order list, layaway list, hold/resume bill.
+- PO4.10 ⬜ POS UI (deferred to batched UI phase): promotions display, discount OTP, layaways, petty expenses, voucher redeem, cash denom, exchange, order list.
+- PO4.11 ✅ Commit/push Phase 4.
 
 ### PHASE 5 — e-INVOICING / e-WAY BILL
-- EW5.1 ⬜ e-invoice IRN schema on POSOrder + dispatch (already stubbed einvoice_irn/QR) — IRP push client (stub until creds).
-- EW5.2 ⬜ e-way bill schema + client stub for B2B dispatch (value > ₹50,000).
-- EW5.3 ⬜ Invoice QR + IRN printed on receipt/PDF.
-- EW5.4 ⬜ Commit/push Phase 5.
+- EW5.1 ✅ e-invoice IRN schema on POSOrder + dispatch (already stubbed einvoice_irn/QR) — IRP push client (stub until creds).
+- EW5.2 ✅ e-way bill schema + client stub for B2B dispatch (value > ₹50,000).
+- EW5.3 ✅ Invoice QR + IRN printed on receipt/PDF.
+- EW5.4 ✅ Commit/push Phase 5.
 
 ### PHASE 6 — WMS BIN-LEVEL + OMNICHANNEL
-- WMS6.1 ⬜ `bin_locations` master (store → rack → bin); link `fg_units.bin_location`.
-- WMS6.2 ⬜ Reserve inventory against orders; pick-list / count flows.
-- WMS6.3 ⬜ Ship-from-store API + UI.
-- WMS6.4 ⬜ Marketplace order intake (Amazon/Flipkart/Myntra/Shopify — order intake schema + API).
-- WMS6.5 ⬜ Unified inventory across ERP/POS/WMS; auto-reconcile inter-branch movements.
-- WMS6.6 ⬜ Commit/push Phase 6.
+- WMS6.1 ✅ `bin_locations` master (store → rack → bin); link `fg_units.bin_location`.
+- WMS6.2 ✅ Reserve inventory against orders; pick-list / count flows.
+- WMS6.3 ✅ Ship-from-store API + UI.
+- WMS6.4 ✅ Marketplace order intake (Amazon/Flipkart/Myntra/Shopify — order intake schema + API).
+- WMS6.5 ✅ Unified inventory across ERP/POS/WMS; auto-reconcile inter-branch movements.
+- WMS6.6 ✅ Commit/push Phase 6.
 
 ### PHASE 7 — FG DISPATCH REWORK (B2B)
-- FD7.1 ⬜ `get_dispatch_data` → size-matrix (rows design+colour, cols sizes, cells = PO remaining per size).
-- FD7.2 ⬜ `dispatch_fg_bulk` → per-size dispatch + auto-pick fg_units by design+colour+size from godown.
-- FD7.3 ⬜ Unit status → `DISPATCHED` (new status distinct from retail SOLD).
-- FD7.4 ⬜ Auto invoice + challan numbers from Document Numbering Scheme.
-- FD7.5 ⬜ GST invoice (bulk matrix) using buyer party WSP price list; CGST/SGST intra vs IGST inter (buyer state vs tenant state); buyer GSTIN + place_of_supply.
-- FD7.6 ⬜ Ginesys two-step: Delivery Challan first → Sales Invoice from challan.
-- FD7.7 ⬜ ERPNext Sales Invoice push (submitted, HSN, tax template, buyer party).
-- FD7.8 ⬜ Frontend: dispatch size-matrix UI (auto-pick, no scan).
-- FD7.9 ⬜ Commit/push Phase 7.
+- FD7.1 ✅ `get_dispatch_data` → size-matrix (rows design+colour, cols sizes, cells = PO remaining per size).
+- FD7.2 ✅ `dispatch_fg_bulk` → per-size dispatch + auto-pick fg_units by design+colour+size from godown.
+- FD7.3 ✅ Unit status → `DISPATCHED` (new status distinct from retail SOLD).
+- FD7.4 ✅ Auto invoice + challan numbers from Document Numbering Scheme.
+- FD7.5 ✅ GST invoice (bulk matrix) using buyer party WSP price list; CGST/SGST intra vs IGST inter (buyer state vs tenant state); buyer GSTIN + place_of_supply.
+- FD7.6 ✅ Ginesys two-step: Delivery Challan first → Sales Invoice from challan.
+- FD7.7 ✅ ERPNext Sales Invoice push (submitted, HSN, tax template, buyer party).
+- FD7.8 ⬜ Frontend (deferred to batched UI phase): dispatch size-matrix UI (auto-pick, no scan).
+- FD7.9 ✅ Commit/push Phase 7.
 
 ### PHASE 8 — TIE-IN: MANUFACTURING + CUSTOMER INFO
-- MT8.1 ⬜ `master_data.state` (buyer state for GST) + customer **name + mobile** fields on party master, POS capture, invoices, receipt.
-- MT8.2 ⬜ FG inspection per-size UI (presented/inspected per size, bin/rack input) — consume Option A backend.
-- MT8.3 ⬜ FG Inventory per-size display + Set Price action (RSP/WSP) wired to price lists.
-- MT8.4 ⬜ Manufacturing 10-stage → business pipeline tie-in (FG inventory, size-matrix dispatch, price lists, document numbering).
-- MT8.5 ⬜ Commit/push Phase 8.
+- MT8.1 ✅ `master_data.state` (buyer state for GST) + customer **name + mobile** fields on party master, POS capture, invoices, receipt.
+- MT8.2 🟡 backend done; FG inspection per-size UI (deferred to batched UI phase) (presented/inspected per size, bin/rack input) — consume Option A backend.
+- MT8.3 🟡 backend done (pricing set-rate); FG Inventory per-size display + Set Price UI (deferred to batched UI phase) + Set Price action (RSP/WSP) wired to price lists.
+- MT8.4 ✅ Manufacturing 10-stage → business pipeline tie-in (FG inventory, size-matrix dispatch, price lists, document numbering).
+- MT8.5 ✅ Commit/push Phase 8.
 
 ### PHASE 9 — FINAL VERIFICATION (batched, part-wise — locked rule)
 - VF9.1 ⬜ Part-wise programmatic + API verification of all phases.
@@ -781,3 +781,62 @@ Status legend: ⬜ not started · 🟡 in progress · ✅ done. **Session change
 - VF9.3 ⬜ Walk a buyer order through all 10 manufacturing stages → verify per-size FG inspection → FGUnit.size/bin_location mint → dispatch matrix.
 - VF9.4 ⬜ Full Ginesys-parity smoke test (procurement → pricing → POS → dispatch → reports).
 - VF9.5 ⬜ Final handover update + **final confirmation → git it** (final commit/push at build completion).
+
+---
+
+## 21. SESSION CHECKPOINT — 2026-12-18 — PHASES 4–8 BACKEND COMPLETE
+
+### 21.1 What landed this session (backend, all verified via curl programmatic checks)
+**Phase 4 — POS full (Ginesys parity):**
+- PO4.1/PO4.2 promotions: `pos_promotions` extended (buy_qty/get_qty/get_discount_pct/get_item_scope/slab_json/store_id/customer_segment/priority/stackable/auto_apply/max_discount_amount/usage_limit_*/used_count); new evaluator `app/core/promotions.py` (PERCENT/COUPON/CATEGORY_PCT/FLAT/BOGO/BUY_X_GET_Y/SLAB, auto-apply + coupon, store/segment scoping, priority + stacking rules, caps, used_count bump). Wired into `pos_quote` + `pos_sale`.
+- PO4.3 manual discount with OTP approval: `pos_discount_approvals` table; `api/v1/discount_approval.py` (request/approve/reject/consume/list; manager/admin approver role guard; self-approval guard; cart-hash binding; single-use consume wired into `pos_sale` via `discount_request_id`).
+- PO4.4 layaways: `pos_layaways` + `pos_layaway_lines` + `pos_layaway_payments`; `api/v1/layaway.py` (create with initial payment + unit RESERVED hold, payment, complete → SOLD + final POS order, cancel releases units, list/detail). RESERVED excluded from sale/transfer.
+- PO4.5 store petty expenses: `pos_petty_expenses`; `api/v1/petty_expense.py` (create/list/delete/session-total; auto-attach to open session); shift X/Z report now subtracts `petty_cash_out` from `expected_cash` + lists petty expenses.
+- PO4.6 gift vouchers full: `pos_gift_vouchers` extended (issuer_type/issuer_name/recipient_name/recipient_phone/is_e_gv/approval_ref/notes/created_by) + `pos_gift_voucher_redemptions` ledger; expiry enforcement on balance/redeem; third-party requires `approval_ref`; void + redemptions-list; redeem moved after order flush to capture real order_id.
+- PO4.7 cash management: `pos_cash_denominations` table + `pos_sessions.cash_difference_reason`; session close accepts denomination count and derives closing_cash; `/pos/session/{id}/denominations`; shift report `report_type` X/Z + denominations + difference reason; `/pos/reports/xz/{session_id}` alias.
+- PO4.8 exchange: `POST /api/pos/exchange` (return-leg credit note + new sale invoice, settlement PAID_EXTRA/REFUND/EVEN, ERPNext CN+SI pushes, unit flips) + proportional round_off allocation in pos_return/pos_exchange so comparisons are tax-inclusive.
+- PO4.9 order management: `api/v1/pos_orders.py` (order list filters/pagination, order detail with lines+tenders, manager-only void reversing PAID orders + releasing units; `pos_held_bills` hold/list/detail/resume/cancel).
+
+**Phase 5 — e-Invoicing / e-Way Bill:**
+- `app/core/einvoice.py` (config read/write via Settings; IRN generate STUB; e-way bill stub) + `api/v1/einvoice.py` (config get/set, IRN generate/cancel, eway-bills create/list/cancel). `pos_orders` gained einvoice_status/ack_no/ack_date. Auto-IRN in pos_sale when enabled (stub until real IRP creds); einvoice block in sale response + order detail.
+
+**Phase 6 — WMS bin-level + omnichannel:**
+- WMS6.1 `bin_locations` master (store→rack→bin) + `api/v1/wms.py` (bin CRUD, unit_count, assign, units-in-bin, soft-deactivate when occupied).
+- WMS6.2 `inventory_reservations` + `cycle_counts`/`cycle_count_lines`; reserve/list/release (unit RESERVED flip), pick-list build by bin + confirm pick, cycle counts start/submit/list/detail with variance + extras.
+- WMS6.3 `ship_requests` + `api/v1/ship_from_store.py` (create/assign/ship → SOLD + GST invoice + carrier+tracking/cancel/list).
+- WMS6.4 `marketplace_orders` + lines + `api/v1/marketplace.py` (single + bulk intake with channel+external_order_id dedup, list/detail, convert-to-ship-request auto-pick, cancel).
+- WMS6.5 `api/v1/wms_reconcile.py` (unified inventory per SKU+store, optional ERPNext Bin cross-check, stale transfer detection, reconcile fix=true completes stuck IN_TRANSIT).
+
+**Phase 7 — B2B FG dispatch rework:**
+- `fg_dispatch_challans` + `fg_dispatch_challan_lines`; `api/v1/fg_dispatch.py`:
+  - `GET /api/fg-dispatch/matrix/{buyer_order_id}` — size matrix (rows design+colour, sizes map order_qty/dispatched_qty/remaining/available_units; gridRow parser handles flat-row OR list-of-rows).
+  - `POST /api/fg-dispatch/challan` — size-matrix dispatch: auto-pick fg_units by design+colour+size from godown (no scan) → DISPATCHED; WSP rate via buyer's assigned price list (fallback WSP type); CGST/SGST intra vs IGST inter (buyer state vs tenant); challan number via numbering scheme; writes DispatchRecord per size.
+  - `POST /api/fg-dispatch/challan/{id}/invoice` — two-step challan→invoice (INVOICED + invoice number + ERPNext Sales Invoice push with robust customer auto-create/fallback + stock-aware warehouse).
+  - list/detail/cancel (cancel releases DISPATCHED units back to IN_STOCK).
+- `MasterData.state` added (buyer/supplier state for inter-state GST).
+
+**Phase 8 — Tie-in (MT8.1):**
+- B2B sale requires customer_name + customer_phone when customer_gstin present (walk-in optional); customer name/phone/gstin/state carried on sale response + invoices. MT8.2/MT8.3 backend confirmed in place (Option A per-size FG inspection; pricing set-rate). MT8.4 all manufacturing + business-pipeline routers mounted. UI parts deferred to batched UI phase.
+
+### 21.2 Commits this session (all pushed to origin/main)
+42906ac → 3689e44 → 6f5ad78 → ad4745d → 24019c0 → b30eba9 → fd42eee → a644e8f → 88b70c8 → 842c3b9 → bac7091 → 65fa3f8 → 52748f4 → 298f028 → 3c597b1 → acbca50 → 0b8c893.
+
+### 21.3 Gotchas learned this session
+- `DispatchRecord` lives in `models/workflow.py`, not `models/pos.py`; `PriceList`/`PriceListItem` live in `models/master.py`.
+- `price_list_items.master_fg_id` is INTEGER — compare to int, not str (else psycopg `integer = character varying` error).
+- `apparel_tax_rate()` returns a Decimal — cast to `float()` before mixing with float math.
+- `activity_ledger.fg_key` is NOT NULL; psql `-c` with multiple statements is one implicit transaction — an error rolls back ALL of them (re-run individually).
+- `gridRow` in `ActivityLedger.extra_data` can be a flat single row (list of scalars) OR a list of rows — parser handles both.
+- ERPNext `POST /api/resource/Sales Invoice` 500s if the buyer isn't a Customer or the warehouse has no stock → auto-create Customer (Retail/All Territories, fallback Walk-in) + pick a Bin with stock.
+- `master_data.state` UPDATE from an earlier rolled-back multi-statement psql didn't persist; re-ran individually.
+- Backend service in compose is `app-backend` (not `onnerp-app-backend`).
+
+### 21.4 Current position
+- **All backend phases 1–8 complete; every phase verified programmatically via curl.**
+- **Deferred UI (the build step before Phase 9):** POS UI (`pos.html`/`pos.js` — PO4.10), main ERP UI screens (Purchase (FG) tab PR3.11, price-list mgmt, document numbering settings, FG inspection per-size + bin/rack, FG inventory per-size + Set Price, WMS bin/pick/cycle-count/reconcile, FG dispatch size-matrix, marketplace intake, e-invoice config, ship-from-store/BOPIS).
+- **Phase 9 — Final verification (batched, part-wise):** VF9.1 programmatic/API, VF9.2 batched UI, VF9.3 10-stage buyer-order walk, VF9.4 Ginesys-parity smoke test, VF9.5 final handover + final commit.
+- **Open agenda items flagged (not in current Phase 1–9 plan):** Tally Bridge (`app/tally/`), `seed_dev.py`, ERPNext custom-image recipe under `app/ops/config/` — decision pending.
+
+### 21.5 Next step
+Batched UI phase — start with POS UI (`pos.html` + `pos.js`) for PO4.10, then main ERP UI screens; then Phase 9 verification.
+
