@@ -874,3 +874,30 @@ Batched UI phase — start with POS UI (`pos.html` + `pos.js`) for PO4.10, then 
 - **Next: Phase 9 — Final Verification** (VF9.1 programmatic/API, VF9.2 batched browser UI, VF9.3 9-stage buyer-order walk, VF9.4 Ginesys-parity smoke test, VF9.5 final handover + final commit).
 - **Still open (not in Phase 1–9 plan):** Tally Bridge (`app/tally/`), `seed_dev.py`, ERPNext custom-image recipe under `app/ops/config/` — decision pending.
 
+---
+
+## 23. SESSION CHECKPOINT — 2026-12-18 (Part 3) — PHASE 9 FINAL VERIFICATION
+
+### 23.1 Verification results
+- **VF9.1 — API verification: 35/35 GET endpoints return 200 (0 failures).** Covers pricing, docnum, purchase, procurement (indents/rate-contracts/returns/ap/ageing/cogs-pnl), promotions, gift vouchers, layaways, petty expenses, orders, held bills, BOPIS, e-invoice config, e-way bills, bins, reservations, cycle counts, ship requests, unified inventory, stale transfers, marketplace, FG dispatch challans+matrix, FG inventory, FG inspection, POS reports (daily/gst/hsn), dashboard summary.
+- **VF9.3 — Manufacturing workflow walk: 9-stage forward + 8-step backward, all passing.**
+  - Forward: BUYER_ORDER → BOM → COSTING_APPROVAL → RM_ORDER → GRN → INTERNAL_FG_ORDER → ISSUE_RM → FG_INSPECTION → FG_INVENTORY. Option A per-size FG inspection (rows S=2, M=3) minted 5 `FGUnit`s with `size` + `bin_location` (S→R3-B01, M→R3-B02), `FGInventory` per-size READY rows.
+  - Backward: FG_INVENTORY→FG_INSPECTION (`fg-inventory/send-back`) → ISSUE_RM (`fg-inspection/cancel`) → INTERNAL_FG_ORDER (`issue-rm/cancel`) → GRN (`internal-fg/cancel`) → RM_ORDER (`grn/cancel`) → COSTING_APPROVAL (`rm-order/cancel-buyer-order`) → BOM (`approval/reject`) → BUYER_ORDER (`bom/cancel`). All reverse transitions unwind ledger/snapshot/inventory state; token returns cleanly to BUYER_ORDER.
+- **VF9.4 — Ginesys-parity smoke test: 17/17 passed.** Procurement (9 POs, AP ageing, COGS→P&L), pricing (RSP ₹499 / WSP ₹350), POS quote GST (₹499 → CGST 12.48 + SGST 12.48 → ₹524), orders list/detail, B2B dispatch challan INVOICED + ERPNext ACC-SINV-2026-00015, reports daily/GST/HSN, unified inventory, e-invoice enabled.
+- **VF9.2 — batched browser UI verification:** assets + JS parse verified programmatically (all serve 200, `node --check` clean); interactive click-through is the remaining manual step.
+
+### 23.2 Stage-machine finding (documented in all docs)
+The manufacturing workflow is **9 token stages**, not 10:
+`BUYER_ORDER → BOM → COSTING_APPROVAL → RM_ORDER → GRN → INTERNAL_FG_ORDER → ISSUE_RM → FG_INSPECTION → FG_INVENTORY`
+- **RM Inspection is a gating check** inside the RM_ORDER→GRN transition (`rm_inspection/save`+`pass`) — NOT a token stage.
+- **Issue RM comes AFTER Internal FG** in the code's canonical `WORKFLOW_STAGES` order (handover previously listed Issue RM before Internal FG).
+- All "10-stage" references corrected to 9-stage in the handover + `app.js`.
+
+### 23.3 First walk order fixture
+`FG-261218-171423` (buyer Test Buyer, BO-WALK-1, Classic Tee/Black, sizes S=2/M=3). Supplier `Test Supplier` created as `SUPPLIER` (RM supplier category is `SUPPLIER`, not `RM_SUPPLIER`). Walked forward to FG_INVENTORY then back to BUYER_ORDER.
+
+### 23.4 Current position
+- **All phases 1–9 complete.** Backend + UI + verification done.
+- Only remaining manual item: **VF9.2 interactive browser UI click-through** (assets verified serving).
+- Open (not in Phase 1–9 plan, decision pending): Tally Bridge (`app/tally/`), `seed_dev.py`, ERPNext custom-image recipe under `app/ops/config/`.
+
