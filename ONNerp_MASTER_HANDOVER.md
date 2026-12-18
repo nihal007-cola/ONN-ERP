@@ -693,18 +693,18 @@ Purchase + POS (business side, non-manufacturing) must be **Ginesys-equivalent**
 Status legend: ⬜ not started · 🟡 in progress · ✅ done. **Session change safe:** resume at the first non-✅ step. Assistant decides order within a phase; never asks user "which first".
 
 ### PHASE 1 — PRICING (Ginesys Price List model; retires MasterFG.retail_price shortcut)
-- P1.1 ⬜ Schema: `price_lists` (id, business_id, name, price_type RSP|WSP|MRP|STANDARD|EFFECTIVE|FIFO, factor_pct, include_tax, round_off UPPER|LOWER|ROUND, is_active) — model + DB.
-- P1.2 ⬜ Schema: `price_list_items` (price_list_id, master_fg_id, rate, fixed_price, effective_from, effective_to) — model + DB.
-- P1.3 ⬜ Schema: `master_data.price_list_id` (buyer party → assigned price list) — model + DB.
-- P1.4 ⬜ Schema: `store_price_overrides` (store_id, master_fg_id, rate) — model + DB.
-- P1.5 ⬜ Seed default price lists per tenant: `RSP` (Retail Sale Price) + `WSP` (Wholesale Price).
-- P1.6 ⬜ API: price_lists CRUD; price_list_items CRUD; set-rate-in-list endpoint (RSP/WSP per design+colour).
-- P1.7 ⬜ API: party → price_list assignment (master_data CRUD update).
-- P1.8 ⬜ API: store_price_overrides CRUD; POS/quote/discount resolve store override first, then RSP list.
-- P1.9 ⬜ Replace retail gate: transfer-out/dispatch require RSP price list rate for design+colour (retire `MasterFG.retail_price` shortcut; keep column deprecated).
-- P1.10 ⬜ Resolve B2B rate from buyer party's assigned price list (WSP) in quote/dispatch.
-- P1.11 ⬜ Frontend: Price List management UI (list, create, items grid, party assignment, store override) + Set Price action in FG Inventory.
-- P1.12 ⬜ Commit/push Phase 1.
+- P1.1 ✅ Schema: `price_lists` (id, business_id, name, price_type RSP|WSP|MRP|STANDARD|EFFECTIVE|FIFO, factor_pct, include_tax, round_off UPPER|LOWER|ROUND, is_active) — model + DB.
+- P1.2 ✅ Schema: `price_list_items` (price_list_id, master_fg_id, rate, fixed_price, effective_from, effective_to) — model + DB.
+- P1.3 ✅ Schema: `master_data.price_list_id` (buyer party → assigned price list) — model + DB.
+- P1.4 ✅ Schema: `store_price_overrides` (store_id, master_fg_id, rate) — model + DB.
+- P1.5 ✅ Seed default price lists per tenant: `RSP` (Retail Sale Price) + `WSP` (Wholesale Price).
+- P1.6 ✅ API: price_lists CRUD; price_list_items CRUD; set-rate-in-list endpoint (RSP/WSP per design+colour).
+- P1.7 ✅ API: party → price_list assignment (master_data CRUD update).
+- P1.8 ✅ API: store_price_overrides CRUD; POS/quote/discount resolve store override first, then RSP list.
+- P1.9 ✅ Replace retail gate: transfer-out/dispatch require RSP price list rate for design+colour (retire `MasterFG.retail_price` shortcut; keep column deprecated).
+- P1.10 ✅ Resolve B2B rate from buyer party's assigned price list (WSP) in quote/dispatch.
+- P1.11 ✅ Frontend: Price List management UI (list, create, items grid, party assignment, store override) + Set Price action in FG Inventory.
+- P1.12 ✅ Commit/push Phase 1.
 
 ### PHASE 2 — DOCUMENT NUMBERING SCHEME
 - DN2.1 ⬜ Schema: `document_numbering` (business_id, doc_type INVOICE|CHALLAN|GRN|PO|CN, basis SITE|ORG|ORG_GROUP, site_id, prefix, suffix, auto_length, next_seq).
