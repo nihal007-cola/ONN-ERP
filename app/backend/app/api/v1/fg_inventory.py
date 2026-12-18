@@ -31,8 +31,14 @@ def get_fg_inventory(
         FGInventory.quantity_ready > 0,
         FGInventory.buyer_order_id.in_(buyer_order_ids)
     ).all()
+    from ...models.master import MasterFG
     result = []
     for item in items:
+        mfg = db.query(MasterFG).filter(
+            MasterFG.business_id == business_id,
+            MasterFG.design_name == (item.design_name or ''),
+            MasterFG.color == (item.color or ''),
+        ).first()
         result.append({
             'fgKey': item.fg_key,
             'orderId': item.buyer_order_id,
@@ -45,7 +51,9 @@ def get_fg_inventory(
             'status': item.status,
             'location': item.location,
             'batchId': item.batch_id,
-            'productionDate': item.production_date
+            'productionDate': item.production_date,
+            'masterFgId': mfg.id if mfg else None,
+            'retailPrice': float(mfg.retail_price) if mfg and mfg.retail_price is not None else None,
         })
     return result
 
@@ -472,3 +480,67 @@ def return_fg_inventory(
     except Exception as e:
         db.rollback()
         return {'success': False, 'message': str(e)}
+
+# ==============================================================
+# SET RETAIL PRICE (per design+colour) — gate for transfer/dispatch
+# ==============================================================
+from pydantic import BaseModel as _BaseModel
+
+class SetRetailPriceIn(_BaseModel):
+    master_fg_id: int | None = None
+    design_name: str | None = None
+    color: str | None = None
+    retail_price: float
+
+@router.post("/set-retail-price")
+def set_retail_price(
+    body: SetRetailPriceIn,
+    db: Session = Depends(get_db),
+    business_id: str = Depends(current_business_id),
+):
+    from ...models.master import MasterFG
+    import asyncio
+    mfg = None
+    if body.master_fg_id:
+        mfg = db.query(MasterFG).filter(MasterFG.id == body.master_fg_id, MasterFG.business_id == business_id).first()
+    elif body.design_name is not None and body.color is not None:
+        mfg = db.query(MasterFG).filter(
+            MasterFG.business_id == business_id,
+            MasterFG.design_name == body.design_name,
+            MasterFG.color == body.color,
+        ).first()
+    if not mfg:
+        return {'success': False, 'message': 'MasterFG (design+colour) not found'}
+    if body.retail_price is None or float(body.retail_price) <= 0:
+        return {'success': False, 'message': 'Retail price must be > 0'}
+    mfg.retail_price = float(body.retail_price)
+    db.commit()
+
+    # push to ERPNext Item Price (Standard Selling, INR)
+    erpnext_status = 'skipped'
+    try:
+        from ...erpnext.client import erpnext_client
+        # find existing Item Price
+        rows = asyncio.run(erpnext_client.get_list(
+            'Item Price',
+            filters={'item_code': mfg.fg_code, 'price_list': 'Standard Selling'},
+            fields=['name'],
+            limit=1,
+        ))
+        if rows:
+            asyncio.run(erpnext_client.update_doc('Item Price', rows[0]['name'], {'price_list_rate': float(body.retail_price)}))
+            erpnext_status = 'updated'
+        else:
+            asyncio.run(erpnext_client.create_doc('Item Price', {
+                'item_code': mfg.fg_code,
+                'price_list': 'Standard Selling',
+                'price_list_rate': float(body.retail_price),
+                'currency': 'INR',
+            }))
+            erpnext_status = 'created'
+    except Exception as e:
+        print('ERPNext Item Price push failed:', str(e)[:200])
+        erpnext_status = 'failed'
+
+    return {'success': True, 'master_fg_id': mfg.id, 'design_name': mfg.design_name, 'color': mfg.color,
+            'retail_price': float(mfg.retail_price), 'erpnext_price': erpnext_status}
