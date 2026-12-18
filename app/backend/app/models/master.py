@@ -13,6 +13,7 @@ class MasterData(Base):
     name = Column(String(200), nullable=False)
     gst_no = Column(String(50), nullable=True)
     address = Column(Text, nullable=True)
+    state = Column(String(50), nullable=True)  # buyer/supplier state (GST place-of-supply / inter-state)
     price_list_id = Column(Integer, ForeignKey("price_lists.id"), nullable=True)  # party's assigned price list (Ginesys)
     contact_person = Column(String(100), nullable=True)
     contact_no = Column(String(50), nullable=True)

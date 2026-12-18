@@ -31,6 +31,56 @@ class POSSession(Base):
     cash_difference_reason = Column(Text, nullable=True)
 
 
+class FGDispatchChallan(Base):
+    __tablename__ = "fg_dispatch_challans"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), index=True, nullable=False)
+    challan_no = Column(String(60), nullable=False, index=True)
+    buyer_order_id = Column(String(50), nullable=True, index=True)
+    buyer_order_no = Column(String(100), nullable=True)
+    buyer_party_id = Column(String(50), nullable=True)
+    buyer_name = Column(String(200), nullable=True)
+    buyer_gstin = Column(String(50), nullable=True)
+    buyer_state = Column(String(50), nullable=True)
+    place_of_supply = Column(String(50), nullable=True)
+    is_interstate = Column(Boolean, default=False)
+    status = Column(String(20), default="OPEN")  # OPEN | INVOICED | CANCELLED
+    invoice_no = Column(String(60), nullable=True)
+    price_list_id = Column(Integer, nullable=True)
+    taxable_value = Column(Numeric(12, 2), default=0)
+    discount_total = Column(Numeric(12, 2), default=0)
+    cgst_total = Column(Numeric(12, 2), default=0)
+    sgst_total = Column(Numeric(12, 2), default=0)
+    igst_total = Column(Numeric(12, 2), default=0)
+    round_off = Column(Numeric(6, 2), default=0)
+    grand_total = Column(Numeric(12, 2), default=0)
+    erpnext_invoice = Column(String(140), nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    invoiced_at = Column(DateTime, nullable=True)
+
+
+class FGDispatchChallanLine(Base):
+    __tablename__ = "fg_dispatch_challan_lines"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    challan_id = Column(Integer, ForeignKey("fg_dispatch_challans.id"), nullable=False, index=True)
+    master_fg_id = Column(String(50), nullable=True)
+    fg_code = Column(String(100), nullable=True)
+    design_name = Column(String(200), nullable=True)
+    color = Column(String(50), nullable=True)
+    size = Column(String(20), nullable=True)
+    qty = Column(Integer, default=0)
+    unit_price = Column(Numeric(10, 2), default=0)
+    hsn_code = Column(String(20), nullable=True)
+    tax_rate = Column(Numeric(5, 2), default=0)
+    line_taxable = Column(Numeric(12, 2), default=0)
+    cgst_amount = Column(Numeric(10, 2), default=0)
+    sgst_amount = Column(Numeric(10, 2), default=0)
+    igst_amount = Column(Numeric(10, 2), default=0)
+    line_total = Column(Numeric(12, 2), default=0)
+    barcodes_json = Column(Text, nullable=True)  # auto-picked fg_units barcodes
+
+
 class MarketplaceOrder(Base):
     __tablename__ = "marketplace_orders"
     id = Column(Integer, primary_key=True, autoincrement=True)
