@@ -183,7 +183,14 @@ def report_shift(session_id: int, db: Session = Depends(get_db), business_id: st
     igst = float(sum(float(o.igst_total or 0) for o in orders))
     opening = float(sess.opening_cash or 0)
     cash_in = tender_totals.get("CASH", 0.0)
-    expected_cash = opening + cash_in
+    # PO4.5 — petty cash expenses paid out of the till reduce expected cash
+    from ...models.pos import POSPettyExpense
+    _pe_rows = db.query(POSPettyExpense).filter(
+        POSPettyExpense.business_id == business_id,
+        POSPettyExpense.session_id == session_id,
+    ).all()
+    petty_cash_out = round(sum(float(r.amount or 0) for r in _pe_rows if (r.payment_method or "CASH").upper() == "CASH"), 2)
+    expected_cash = opening + cash_in - petty_cash_out
     closing = float(sess.closing_cash) if sess.closing_cash is not None else None
 
     return {
@@ -192,6 +199,7 @@ def report_shift(session_id: int, db: Session = Depends(get_db), business_id: st
         "closed_at": sess.closed_at.isoformat() if sess.closed_at else None,
         "opening_cash": opening,
         "cash_in": cash_in,
+        "petty_cash_out": petty_cash_out,
         "expected_cash": expected_cash,
         "closing_cash": closing,
         "cash_difference": (closing - expected_cash) if closing is not None else None,
@@ -199,6 +207,12 @@ def report_shift(session_id: int, db: Session = Depends(get_db), business_id: st
         "sales_total": sales_total,
         "cgst_total": cgst, "sgst_total": sgst, "igst_total": igst,
         "tender_totals": tender_totals,
+        "petty_expenses": [{
+            "id": r.id, "category": r.category, "amount": float(r.amount or 0),
+            "payment_method": r.payment_method, "paid_to": r.paid_to,
+            "reference": r.reference,
+            "expense_date": r.expense_date.isoformat() if r.expense_date else None,
+        } for r in _pe_rows],
         "orders": [{
             "id": o.id, "invoice_number": o.invoice_number, "status": o.status,
             "grand_total": float(o.grand_total or 0),

@@ -140,6 +140,23 @@ class POSPromotion(Base):
     used_count = Column(Integer, default=0)
 
 
+class POSPettyExpense(Base):
+    __tablename__ = "pos_petty_expenses"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), index=True, nullable=False)
+    store_id = Column(String(50), ForeignKey("stores.id"), nullable=False)
+    session_id = Column(Integer, ForeignKey("pos_sessions.id"), nullable=True, index=True)
+    expense_date = Column(DateTime, server_default=func.now())
+    category = Column(String(60), nullable=False)
+    amount = Column(Numeric(10, 2), nullable=False, default=0)
+    payment_method = Column(String(20), default="CASH")  # CASH | UPI | CARD
+    paid_to = Column(String(200), nullable=True)
+    reference = Column(String(120), nullable=True)
+    notes = Column(Text, nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+
 class POSLayaway(Base):
     __tablename__ = "pos_layaways"
     id = Column(Integer, primary_key=True, autoincrement=True)
