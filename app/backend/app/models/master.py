@@ -13,6 +13,7 @@ class MasterData(Base):
     name = Column(String(200), nullable=False)
     gst_no = Column(String(50), nullable=True)
     address = Column(Text, nullable=True)
+    price_list_id = Column(Integer, ForeignKey("price_lists.id"), nullable=True)  # party's assigned price list (Ginesys)
     contact_person = Column(String(100), nullable=True)
     contact_no = Column(String(50), nullable=True)
     email = Column(String(100), nullable=True)
@@ -147,3 +148,56 @@ class FGUnit(Base):
     size = Column(String(20), nullable=True)  # per-piece size (Option A)
     bin_location = Column(String(100), nullable=True)  # optional rack/bin at inward
     minted_at = Column(DateTime, server_default=func.now())
+
+# ==============================================================
+# PRICING — GINESYS PRICE LIST MODEL (Phase 1)
+# ==============================================================
+class PriceList(Base):
+    __tablename__ = "price_lists"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), nullable=False, index=True)
+    name = Column(String(150), nullable=False)
+    price_type = Column(String(20), nullable=False, default="RSP")  # RSP | WSP | MRP | STANDARD | EFFECTIVE | FIFO
+    factor_pct = Column(Numeric(10, 2), nullable=True)  # markup/markdown on base
+    include_tax = Column(Boolean, default=False)
+    round_off = Column(String(20), nullable=True, default="ROUND")  # UPPER | LOWER | ROUND
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, onupdate=func.now())
+
+    __table_args__ = (
+        UniqueConstraint('business_id', 'name', name='uq_pricelist_business_name'),
+        Index('idx_pricelist_type', 'price_type'),
+    )
+
+class PriceListItem(Base):
+    __tablename__ = "price_list_items"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), nullable=False, index=True)
+    price_list_id = Column(Integer, ForeignKey("price_lists.id"), nullable=False, index=True)
+    master_fg_id = Column(Integer, ForeignKey("master_fg.id"), nullable=False, index=True)
+    rate = Column(Numeric(12, 2), nullable=False, default=0)
+    fixed_price = Column(Boolean, default=False)
+    effective_from = Column(DateTime, nullable=True)
+    effective_to = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, onupdate=func.now())
+
+    __table_args__ = (
+        UniqueConstraint('price_list_id', 'master_fg_id', name='uq_pli_list_fg'),
+        Index('idx_pli_fg', 'master_fg_id'),
+    )
+
+class StorePriceOverride(Base):
+    __tablename__ = "store_price_overrides"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), nullable=False, index=True)
+    store_id = Column(String(50), ForeignKey("stores.id"), nullable=False, index=True)
+    master_fg_id = Column(Integer, ForeignKey("master_fg.id"), nullable=False, index=True)
+    rate = Column(Numeric(12, 2), nullable=False, default=0)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, onupdate=func.now())
+
+    __table_args__ = (
+        UniqueConstraint('store_id', 'master_fg_id', name='uq_spo_store_fg'),
+    )
