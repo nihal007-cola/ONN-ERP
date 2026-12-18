@@ -117,19 +117,21 @@ class TransferOutIn(BaseModel):
 
 @router.post("/pos/transfer-out")
 def transfer_out(body: TransferOutIn, db: Session = Depends(get_db), user: User = Depends(get_current_user), business_id: str = Depends(current_business_id)):
-    # --- Retail price gate: no transfer from master godown unless retail price set (per design+colour) ---
+    # --- Retail price gate (Ginesys): RSP price list must have a rate for the design+colour ---
+    from .pricing import resolve_rate_for_unit
     missing_price = []
     for bc in body.barcodes:
         u = db.query(FGUnit).filter(FGUnit.barcode_id == bc, FGUnit.business_id == business_id, FGUnit.status == "IN_STOCK").first()
         if not u:
             continue
         fg = db.query(MasterFG).filter(MasterFG.id == int(u.master_fg_id)).first() if u.master_fg_id else None
-        if not fg or not fg.retail_price or float(fg.retail_price) <= 0:
+        rsp = resolve_rate_for_unit(db, business_id, fg.id if fg else None, store_id=body.from_store_id, price_type="RSP")
+        if not rsp or rsp <= 0:
             label = (fg.design_name + ' / ' + fg.color) if fg else bc
             if label not in missing_price:
                 missing_price.append(label)
     if missing_price:
-        raise HTTPException(400, "Retail price not set for: " + ", ".join(missing_price) + ". Set Retail Price first.")
+        raise HTTPException(400, "RSP price not set in price list for: " + ", ".join(missing_price) + ". Set RSP rate first.")
 
     count = 0
     for bc in body.barcodes:
