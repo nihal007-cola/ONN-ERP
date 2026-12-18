@@ -58,3 +58,5 @@ app/frontend/**/*.pre-*
 # Allow app frontend HTML
 !app/frontend/*.html
 erpnext/
+SAAS_PLAN.txt
+cred.txt
