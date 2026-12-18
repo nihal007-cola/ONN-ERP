@@ -31,6 +31,46 @@ class POSSession(Base):
     cash_difference_reason = Column(Text, nullable=True)
 
 
+class InventoryReservation(Base):
+    __tablename__ = "inventory_reservations"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), index=True, nullable=False)
+    store_id = Column(String(50), ForeignKey("stores.id"), nullable=False)
+    barcode = Column(String(64), ForeignKey("fg_units.barcode_id"), nullable=False, index=True)
+    reference_type = Column(String(20), default="ORDER")  # ORDER | B2B_DISPATCH | TRANSFER
+    reference_id = Column(String(120), nullable=True)
+    status = Column(String(20), default="ACTIVE")  # ACTIVE | RELEASED | CONSUMED
+    picked_at = Column(DateTime, nullable=True)
+    reserved_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    released_at = Column(DateTime, nullable=True)
+
+
+class CycleCount(Base):
+    __tablename__ = "cycle_counts"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), index=True, nullable=False)
+    store_id = Column(String(50), ForeignKey("stores.id"), nullable=False)
+    bin_label = Column(String(100), nullable=True)  # NULL = whole store
+    status = Column(String(20), default="OPEN")  # OPEN | SUBMITTED | CANCELLED
+    expected_total = Column(Integer, default=0)
+    counted_total = Column(Integer, default=0)
+    variance_total = Column(Integer, default=0)
+    counted_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    submitted_at = Column(DateTime, nullable=True)
+
+
+class CycleCountLine(Base):
+    __tablename__ = "cycle_count_lines"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    cycle_count_id = Column(Integer, ForeignKey("cycle_counts.id"), nullable=False, index=True)
+    barcode = Column(String(64), nullable=False)
+    expected = Column(Integer, default=1)  # system expects this unit present (1) or not (0)
+    counted = Column(Integer, default=0)   # counted present (1) / not found (0)
+    variance = Column(Integer, default=0)  # counted - expected
+
+
 class BinLocation(Base):
     __tablename__ = "bin_locations"
     id = Column(Integer, primary_key=True, autoincrement=True)
