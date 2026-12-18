@@ -450,3 +450,73 @@ def ap_ageing(db: Session = Depends(get_db), business_id: str = Depends(current_
         else:
             buckets["90_plus"] += bal
     return buckets
+
+
+# ============== PROCUREMENT COGS → P&L RECONCILIATION (PR3.12) ==============
+@router.get("/cogs-pnl")
+def cogs_pnl(
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    db: Session = Depends(get_db),
+    business_id: str = Depends(current_business_id),
+):
+    """Period P&L from ERPNext GL Entries + landed-cost absorption."""
+    import asyncio
+    from ...erpnext.client import erpnext_client
+
+    filters = [["docstatus", "=", 1]]
+    if date_from:
+        filters.append(["posting_date", ">=", date_from])
+    if date_to:
+        filters.append(["posting_date", "<=", date_to])
+
+    try:
+        gle = asyncio.run(erpnext_client.get_list(
+            "GL Entry",
+            fields=["account", "debit", "credit", "posting_date"],
+            filters=filters,
+            limit=10000,
+        ))
+    except Exception as e:
+        raise HTTPException(502, f"ERPNext GL fetch failed: {e}")
+
+    sales_rev = 0.0
+    cogs = 0.0
+    purchases = 0.0
+    tax_out = 0.0
+    for g in gle:
+        acc = (g.get("account") or "").lower()
+        d = float(g.get("debit") or 0)
+        c = float(g.get("credit") or 0)
+        if acc.startswith("sales"):
+            sales_rev += c - d
+        elif acc.startswith("cost of goods sold"):
+            cogs += d - c
+        elif acc.startswith("stock received but not billed"):
+            purchases += c - d
+        elif "output tax" in acc or "gst" in acc:
+            tax_out += c - d
+
+    # landed cost absorption from our table in period
+    q = db.query(LandedCost).filter(LandedCost.business_id == business_id)
+    landed_total = 0.0
+    for lc in q.all():
+        if date_from and lc.created_at and lc.created_at.isoformat()[:10] < date_from:
+            continue
+        if date_to and lc.created_at and lc.created_at.isoformat()[:10] > date_to:
+            continue
+        landed_total += float(lc.total_landed or 0)
+
+    gross_margin = sales_rev - cogs
+    margin_pct = (gross_margin / sales_rev * 100.0) if sales_rev else 0.0
+
+    return {
+        "date_from": date_from, "date_to": date_to,
+        "sales_revenue": round(sales_rev, 2),
+        "cogs": round(cogs, 2),
+        "gross_margin": round(gross_margin, 2),
+        "gross_margin_pct": round(margin_pct, 2),
+        "purchases_value": round(purchases, 2),
+        "landed_cost_absorbed": round(landed_total, 2),
+        "output_tax_collected": round(tax_out, 2),
+    }
