@@ -574,3 +574,34 @@ Purchase → godown → transfer (Material Transfer Stock Entry, purpose=Materia
 5. Dispatch modal rework → size-matrix (rows design+colour, cols sizes, cells PO remaining per size) + auto-pick fg_units by size from godown + decrement PO grid remaining per size + Delivery Challan (no GST internal / GST invoice external buyer).
 6. Bin/rack optional on all inward forms (FG Inspection PASS, Purchase GRN, Store GRN) → `fg_units.bin_location`.
 7. Purchase (FG) UI tab (Vendor PO + GRN with bin/rack, unified party modal).
+
+---
+
+## 18. SESSION CHECKPOINT — 2026-12-18 — OPTION A BUILD IN PROGRESS
+
+### 18.1 Current aim (unchanged, confirmed)
+**Option A — size as first-class attribute through the FG chain** (locked in Section 17):
+- `BuyerOrder grid` (size×qty in `ActivityLedger.extra_data.gridRow` + `sizes`) → `FGInspection` (per-size rows) → `FGInventory.garment_size` → `FGUnit.size` → `Dispatch` (size-matrix + auto-pick).
+- `MasterFG` stays one row per (design, colour) — **2i**; retail price gate per design+colour on `MasterFG.retail_price`; `FGUnit.size` carries per-piece size; `FGUnit.bin_location` optional bin/rack at every inward.
+- B2B dispatch = bulk size matrix (design+colour rows, size columns, cell = PO remaining qty), auto-pick units by size from godown, Delivery Challan (no GST internal / GST invoice external buyer); B2C retail = piece-wise barcode (built).
+- Purchase (FG) UI tab = Vendor PO + GRN with optional bin/rack, unified party modal (`FG_SUPPLIER`).
+
+### 18.2 Landed this session (pushed)
+- **Schema migration (`d5543f1`)**: `master_fg.retail_price`, `fg_units.size` + `fg_units.bin_location`, `internal_fg_orders.size`, `fg_inspection_records.size`, `dispatch_records.size` — ORM models + DB ALTERs. (`FGInventory.garment_size` already existed, now populated.)
+- **FG inspection Option A (`cd0e518`)** in `app/api/v1/fg_inspection.py`:
+  - `GET /fg-inspection/detail/{buyer_order_id}` now emits **one row per (fgKey, size)** — `orderQty` per size from PO grid cells (`gridRow[3..-4]` ↔ `sizes[i]`), presented/inspected/defects looked up per `(fg_key, size)`.
+  - `POST /fg-inspection/submit` accepts `size` + `binLocation` per row → writes `FGInspectionRecord.size`.
+  - PASS → FGInventory upsert keyed by `(fg_key, garment_size)` sets `garment_size`; FGUnit mint sets `FGUnit.size` + `FGUnit.bin_location` (from row, optional); `MasterFG` stays design+colour (fg_code unchanged).
+- **Size grid facts**: create-order grid sizes come from `Settings.default_sizes` (`26..54` step 2) unless the request passes a `sizes` array. Existing ledger shows both `[26..54]` and `["S","M","L"]` orders — grid is flexible; per-size expansion aligns by index so both work.
+
+### 18.3 Not yet done in Option A
+1. **FG inspection frontend** — per-size rows UI (presented/inspected per size, bin/rack input).
+2. **FG Inventory UI** — per-size display + **"Set Retail Price" action** (writes `MasterFG.retail_price` + pushes ERPNext Item Price).
+3. **Retail price gate** — block `transfer-out` / dispatch when `MasterFG.retail_price` is null/0.
+4. **Dispatch size-matrix rework** — modal rows design+colour, columns sizes, cells PO remaining per size; auto-pick `fg_units` by size; decrement PO grid remaining per size; `DispatchRecord.size`; Delivery Challan (internal no GST / external buyer GST invoice).
+5. **Bin/rack on all inward forms** — Purchase GRN, Retail Store GRN (FG Inspection PASS already wired).
+6. **Purchase (FG) UI tab** — Vendor PO + GRN with bin/rack, unified party modal.
+7. **End-to-end workflow walk + batched UI verification** (locked rule) — no buyer order is currently past BUYER_ORDER stage; need to walk one through all 10 stages to reach FG_INSPECTION and verify per-size detail/submit + FGUnit.size/bin_location mint.
+
+### 18.4 Next step (pending decision)
+- Build remaining Option A pieces (Set Retail Price + gate + dispatch size-matrix + Purchase FG UI) first, then full workflow walk + batched UI verification — OR walk a buyer order through the 10 stages now to smoke-test per-size FG inspection against real data.
