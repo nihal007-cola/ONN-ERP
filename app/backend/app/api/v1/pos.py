@@ -400,6 +400,13 @@ def pos_sale(body: SaleIn, db: Session = Depends(get_db), user: User = Depends(g
         if existing:
             return {"success": True, "duplicate": True, "order_id": existing.id, "erpnext_invoice": existing.erpnext_invoice, "invoice_number": existing.invoice_number}
 
+    # MT8.1 — B2B (customer GSTIN present) requires customer name + mobile
+    if body.customer_gstin:
+        if not (body.customer_name or "").strip():
+            raise HTTPException(400, "B2B sale requires customer_name")
+        if not (body.customer_phone or "").strip():
+            raise HTTPException(400, "B2B sale requires customer_phone")
+
     from ...core.gst import compute_bill_breakdown, fetch_erpnext_item_price_sync, DEFAULT_STATE
     import asyncio, json as _json
     from ...erpnext.client import erpnext_client
