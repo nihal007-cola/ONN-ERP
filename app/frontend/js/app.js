@@ -2,7 +2,7 @@
 // ERP SNEAHA CREATIONS - COMPLETE APP.JS
 // ==============================================================
 // VERSION: 3.0.0 - CLEAN
-// WORKFLOW: 10-STAGE PRODUCTION MANAGEMENT SYSTEM
+// WORKFLOW: 9-STAGE PRODUCTION MANAGEMENT SYSTEM
 // ==============================================================
 
 // ==============================================================
@@ -5915,7 +5915,7 @@ document.addEventListener('DOMContentLoaded', function() {
     loadBuyers();
     setDefaultDates();
     generateAutoSerial();
-    console.log('[OK] ONN Apparel Production ERP v3.0 - 10-Stage Workflow');
+    console.log('[OK] ONN Apparel Production ERP v3.0 - 9-Stage Workflow');
 
     document.querySelectorAll('.nav-item').forEach(item => {
         item.addEventListener('click', function() {

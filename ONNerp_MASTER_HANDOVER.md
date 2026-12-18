@@ -20,7 +20,7 @@ ONNerp is a **multi-tenant apparel manufacturing + retail ERP**:
 ## 2. GRAND ARCHITECTURE — 5 DOMAINS + 4+1 LAYERS
 
 ### 2.1 The 5 Functional Domains (Sidebar & Ownership)
-1. **Manufacturing** — 10-stage workflow (`Buyer Order → BOM → Costing Approval → RM Purchase → RM Inspection → Mfg GRN → Issue RM → Internal FG → FG Inspection → FG Inventory`). Output: FG units minted at tenant level.
+1. **Manufacturing** — 9-stage workflow (`Buyer Order → BOM → Costing Approval → RM Purchase (RM_ORDER) → Mfg GRN → Internal FG → Issue RM → FG Inspection → FG Inventory`). RM Inspection is a gating check inside the RM_ORDER→GRN transition (not a token stage). Output: FG units minted at tenant level.
 2. **Purchase (FG)** — Vendor PO to `FG_SUPPLIER` → Purchase GRN. Output: FG units minted at tenant level.
 3. **Retail (POS)** — Stock Transfer Request → Store GRN → POS Billing → Returns. Standalone per-store POS app (PWA + Android) built for Ginesys parity.
 4. **Human Resources** — Payroll, attendance (deferred to V2).
@@ -159,7 +159,7 @@ ONNerp is a **multi-tenant apparel manufacturing + retail ERP**:
 | **M2** | Resilience / Docker restart | ✅ Done | Healthchecks, auto-restart |
 | **M3** | ERPNext bridge scaffold | ✅ Done | Containers up; **site creation still pending** |
 | **M4-A** | Admin & Auth (multi-tenant, platform admin) | ✅ Done | 3 businesses/users seeded |
-| **M4-B** | 10-stage workflow UI | ✅ Done | All 6 missing screens verified (`/api/*` 200s) |
+| **M4-B** | 9-stage workflow UI | ✅ Done | All 6 missing screens verified (`/api/*` 200s) |
 | **M4-C** | 5-Domain Nav + Collapsible Sidebar + Tenant Dashboard + RBAC visibility | ✅ Done | Sidebar fixed; Dashboard HTML replaced; verified |
 | **M5** | Barcode + QR Foundation (Milestone X) | ✅ Done | `stores`, `fg_units`, minting hooks (FG Inspection PASS + Purchase GRN), QR endpoints, labels PDF/ZPL/CSV |
 | **M6** | Multi-Store Transfers | ✅ Done | `stock_transfers`, scan-in/out, ERPNext Material Transfer Stock Entry |
@@ -601,17 +601,17 @@ Purchase → godown → transfer (Material Transfer Stock Entry, purpose=Materia
 4. **Dispatch size-matrix rework** — modal rows design+colour, columns sizes, cells PO remaining per size; auto-pick `fg_units` by size; decrement PO grid remaining per size; `DispatchRecord.size`; Delivery Challan (internal no GST / external buyer GST invoice).
 5. **Bin/rack on all inward forms** — Purchase GRN, Retail Store GRN (FG Inspection PASS already wired).
 6. **Purchase (FG) UI tab** — Vendor PO + GRN with bin/rack, unified party modal.
-7. **End-to-end workflow walk + batched UI verification** (locked rule) — no buyer order is currently past BUYER_ORDER stage; need to walk one through all 10 stages to reach FG_INSPECTION and verify per-size detail/submit + FGUnit.size/bin_location mint.
+7. **End-to-end workflow walk + batched UI verification** (locked rule) — no buyer order is currently past BUYER_ORDER stage; need to walk one through all 9 stages to reach FG_INSPECTION and verify per-size detail/submit + FGUnit.size/bin_location mint.
 
 ### 18.4 Next step (pending decision)
-- Build remaining Option A pieces (Set Retail Price + gate + dispatch size-matrix + Purchase FG UI) first, then full workflow walk + batched UI verification — OR walk a buyer order through the 10 stages now to smoke-test per-size FG inspection against real data.
+- Build remaining Option A pieces (Set Retail Price + gate + dispatch size-matrix + Purchase FG UI) first, then full workflow walk + batched UI verification — OR walk a buyer order through the 9 stages now to smoke-test per-size FG inspection against real data.
 
 ---
 
 ## 19. LOCKED — GINESYS-PARITY PURCHASE + POS FULL SCOPE, BUILD ORDER, RULES (2026-12-18)
 
 ### 19.1 North star
-Purchase + POS (business side, non-manufacturing) must be **Ginesys-equivalent** — an accountant familiar with Ginesys picks it up and operates it. No shortcuts. All features. The 10-stage manufacturing flow ties into the same business pipeline (FG inventory, size-matrix dispatch, price lists, document numbering) — no parallel silos.
+Purchase + POS (business side, non-manufacturing) must be **Ginesys-equivalent** — an accountant familiar with Ginesys picks it up and operates it. No shortcuts. All features. The 9-stage manufacturing flow ties into the same business pipeline (FG inventory, size-matrix dispatch, price lists, document numbering) — no parallel silos.
 
 ### 19.2 Pricing — Ginesys Price List model (replaces MasterFG.retail_price shortcut)
 - `price_lists`: id, business_id, name, price_type (RSP | WSP | MRP | STANDARD | EFFECTIVE | FIFO), factor_pct (markup/markdown on base), include_tax, round_off (UPPER/LOWER/ROUND), is_active.
@@ -665,7 +665,7 @@ Purchase + POS (business side, non-manufacturing) must be **Ginesys-equivalent**
 - **Name + mobile number** collected for every customer (walk-in optional; B2B mandatory) — added to POS customer capture, party master (`master_data`), invoices, and receipt.
 
 ### 19.10 Manufacturing tie-in
-- 10-stage manufacturing feeds the same business pipeline: FG inventory (godown), size-matrix dispatch, price lists, document numbering. Option A size-through-chain already landed (Sections 17–18).
+- 9-stage manufacturing feeds the same business pipeline: FG inventory (godown), size-matrix dispatch, price lists, document numbering. Option A size-through-chain already landed (Sections 17–18).
 
 ### 19.11 Build order (assistant decides — no sequencing questions)
 1. Pricing (price_lists, price_list_items, master_data.price_list_id, store_price_overrides; retire MasterFG.retail_price shortcut).
@@ -772,7 +772,7 @@ Status legend: ⬜ not started · 🟡 in progress · ✅ done. **Session change
 - MT8.1 ✅ `master_data.state` (buyer state for GST) + customer **name + mobile** fields on party master, POS capture, invoices, receipt.
 - MT8.2 🟡 backend done; FG inspection per-size UI (deferred to batched UI phase) (presented/inspected per size, bin/rack input) — consume Option A backend.
 - MT8.3 🟡 backend done (pricing set-rate); FG Inventory per-size display + Set Price UI (deferred to batched UI phase) + Set Price action (RSP/WSP) wired to price lists.
-- MT8.4 ✅ Manufacturing 10-stage → business pipeline tie-in (FG inventory, size-matrix dispatch, price lists, document numbering).
+- MT8.4 ✅ Manufacturing 9-stage → business pipeline tie-in (FG inventory, size-matrix dispatch, price lists, document numbering).
 - MT8.5 ✅ Commit/push Phase 8.
 
 ### PHASE 9 — FINAL VERIFICATION (batched, part-wise — locked rule)
@@ -834,7 +834,7 @@ Status legend: ⬜ not started · 🟡 in progress · ✅ done. **Session change
 ### 21.4 Current position
 - **All backend phases 1–8 complete; every phase verified programmatically via curl.**
 - **Deferred UI (the build step before Phase 9):** POS UI (`pos.html`/`pos.js` — PO4.10), main ERP UI screens (Purchase (FG) tab PR3.11, price-list mgmt, document numbering settings, FG inspection per-size + bin/rack, FG inventory per-size + Set Price, WMS bin/pick/cycle-count/reconcile, FG dispatch size-matrix, marketplace intake, e-invoice config, ship-from-store/BOPIS).
-- **Phase 9 — Final verification (batched, part-wise):** VF9.1 programmatic/API, VF9.2 batched UI, VF9.3 10-stage buyer-order walk, VF9.4 Ginesys-parity smoke test, VF9.5 final handover + final commit.
+- **Phase 9 — Final verification (batched, part-wise):** VF9.1 programmatic/API, VF9.2 batched UI, VF9.3 9-stage buyer-order walk, VF9.4 Ginesys-parity smoke test, VF9.5 final handover + final commit.
 - **Open agenda items flagged (not in current Phase 1–9 plan):** Tally Bridge (`app/tally/`), `seed_dev.py`, ERPNext custom-image recipe under `app/ops/config/` — decision pending.
 
 ### 21.5 Next step
@@ -871,6 +871,6 @@ Batched UI phase — start with POS UI (`pos.html` + `pos.js`) for PO4.10, then 
 
 ### 22.4 Current position
 - **Backend phases 1–8 complete. Batched UI phase complete.**
-- **Next: Phase 9 — Final Verification** (VF9.1 programmatic/API, VF9.2 batched browser UI, VF9.3 10-stage buyer-order walk, VF9.4 Ginesys-parity smoke test, VF9.5 final handover + final commit).
+- **Next: Phase 9 — Final Verification** (VF9.1 programmatic/API, VF9.2 batched browser UI, VF9.3 9-stage buyer-order walk, VF9.4 Ginesys-parity smoke test, VF9.5 final handover + final commit).
 - **Still open (not in Phase 1–9 plan):** Tally Bridge (`app/tally/`), `seed_dev.py`, ERPNext custom-image recipe under `app/ops/config/` — decision pending.
 
