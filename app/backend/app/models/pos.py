@@ -114,7 +114,7 @@ class POSPromotion(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     business_id = Column(String(50), index=True, nullable=False)
     name = Column(String(200), nullable=False)
-    rule_type = Column(String(30), nullable=False)  # PERCENT | FLAT | CATEGORY_PCT | COUPON | BOGO
+    rule_type = Column(String(30), nullable=False)  # PERCENT | FLAT | CATEGORY_PCT | COUPON | BOGO | BUY_X_GET_Y | SLAB
     value = Column(Numeric(10, 2), default=0)
     category_or_sku = Column(String(150), nullable=True)
     coupon_code = Column(String(50), nullable=True, index=True)
@@ -123,6 +123,21 @@ class POSPromotion(Base):
     active_to = Column(DateTime, nullable=True)
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, server_default=func.now())
+    # --- PO4.1: full Ginesys promotions engine fields ---
+    buy_qty = Column(Integer, nullable=True)
+    get_qty = Column(Integer, nullable=True)
+    get_discount_pct = Column(Numeric(5, 2), default=100)
+    get_item_scope = Column(String(20), nullable=True)  # SAME | CATEGORY | ANY
+    slab_json = Column(Text, nullable=True)
+    store_id = Column(String(50), ForeignKey("stores.id"), nullable=True)
+    customer_segment = Column(String(30), nullable=True)  # WALK_IN | B2B | LOYALTY
+    priority = Column(Integer, default=100)
+    stackable = Column(Boolean, default=True)
+    auto_apply = Column(Boolean, default=False)
+    max_discount_amount = Column(Numeric(10, 2), nullable=True)
+    usage_limit_total = Column(Integer, nullable=True)
+    usage_limit_per_customer = Column(Integer, nullable=True)
+    used_count = Column(Integer, default=0)
 
 
 class POSGiftVoucher(Base):
