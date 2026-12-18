@@ -149,3 +149,120 @@ class POSBopisReservation(Base):
     customer_phone = Column(String(30), nullable=True)
     expires_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
+
+# ==============================================================
+# PROCUREMENT — PURCHASE INDENT (Phase 3)
+# ==============================================================
+class PurchaseIndent(Base):
+    __tablename__ = "purchase_indents"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), nullable=False, index=True)
+    indent_no = Column(String(64), nullable=False, index=True)
+    requested_by = Column(String(100), nullable=True)
+    department = Column(String(100), nullable=True)
+    status = Column(String(20), default="OPEN")  # OPEN | APPROVED | CONVERTED | CANCELLED
+    notes = Column(Text, nullable=True)
+    approved_by = Column(String(100), nullable=True)
+    approved_at = Column(DateTime, nullable=True)
+    po_id = Column(Integer, nullable=True)  # converted PO id
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, onupdate=func.now())
+
+
+class PurchaseIndentLine(Base):
+    __tablename__ = "purchase_indent_lines"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    indent_id = Column(Integer, ForeignKey("purchase_indents.id"), nullable=False, index=True)
+    master_fg_id = Column(String(50), nullable=True)
+    item_code = Column(String(100), nullable=True)
+    item_name = Column(String(200), nullable=True)
+    qty = Column(Numeric(15, 4), default=0)
+    rate_estimate = Column(Numeric(12, 2), default=0)
+    remarks = Column(Text, nullable=True)
+
+# ==============================================================
+# PROCUREMENT — VENDOR RATE CONTRACTS (Phase 3)
+# ==============================================================
+class VendorRateContract(Base):
+    __tablename__ = "vendor_rate_contracts"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), nullable=False, index=True)
+    vendor_id = Column(String(50), ForeignKey("master_data.id"), nullable=False, index=True)
+    master_fg_id = Column(String(50), nullable=True, index=True)
+    item_code = Column(String(100), nullable=True)
+    rate = Column(Numeric(12, 2), nullable=False, default=0)
+    valid_from = Column(DateTime, nullable=True)
+    valid_to = Column(DateTime, nullable=True)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, onupdate=func.now())
+
+# ==============================================================
+# PROCUREMENT — LANDED COSTS (Phase 3)
+# ==============================================================
+class LandedCost(Base):
+    __tablename__ = "landed_costs"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), nullable=False, index=True)
+    grn_ref = Column(String(64), nullable=True, index=True)   # GRN id / receipt ref
+    po_id = Column(Integer, nullable=True, index=True)
+    freight = Column(Numeric(12, 2), default=0)
+    duty = Column(Numeric(12, 2), default=0)
+    handling = Column(Numeric(12, 2), default=0)
+    other_charges = Column(Numeric(12, 2), default=0)
+    allocation_method = Column(String(20), default="QTY")  # QTY | VALUE
+    total_landed = Column(Numeric(12, 2), default=0)
+    allocated_json = Column(Text, nullable=True)  # per-item allocated cost breakdown
+    created_at = Column(DateTime, server_default=func.now())
+
+# ==============================================================
+# PROCUREMENT — PURCHASE RETURNS + DEBIT NOTES (Phase 3)
+# ==============================================================
+class PurchaseReturn(Base):
+    __tablename__ = "purchase_returns"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), nullable=False, index=True)
+    return_no = Column(String(64), nullable=False, index=True)
+    debit_note_no = Column(String(64), nullable=True, index=True)
+    vendor_id = Column(String(50), ForeignKey("master_data.id"), nullable=False, index=True)
+    po_id = Column(Integer, nullable=True)
+    grn_ref = Column(String(64), nullable=True)
+    reason = Column(Text, nullable=True)
+    total_qty = Column(Numeric(15, 4), default=0)
+    total_amount = Column(Numeric(12, 2), default=0)
+    status = Column(String(20), default="OPEN")  # OPEN | COMPLETED | CANCELLED
+    erpnext_debit_note = Column(String(140), nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class PurchaseReturnLine(Base):
+    __tablename__ = "purchase_return_lines"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    return_id = Column(Integer, ForeignKey("purchase_returns.id"), nullable=False, index=True)
+    master_fg_id = Column(String(50), nullable=True)
+    item_code = Column(String(100), nullable=True)
+    qty = Column(Numeric(15, 4), default=0)
+    rate = Column(Numeric(12, 2), default=0)
+    amount = Column(Numeric(12, 2), default=0)
+    remarks = Column(Text, nullable=True)
+
+# ==============================================================
+# PROCUREMENT — ACCOUNTS PAYABLE (Phase 3)
+# ==============================================================
+class AccountsPayable(Base):
+    __tablename__ = "accounts_payable"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), nullable=False, index=True)
+    vendor_id = Column(String(50), ForeignKey("master_data.id"), nullable=False, index=True)
+    invoice_ref = Column(String(100), nullable=True)       # vendor invoice / GRN ref
+    po_id = Column(Integer, nullable=True)
+    amount = Column(Numeric(12, 2), nullable=False, default=0)
+    paid_amount = Column(Numeric(12, 2), default=0)
+    due_date = Column(DateTime, nullable=True)
+    paid = Column(Boolean, default=False)
+    paid_at = Column(DateTime, nullable=True)
+    payment_ref = Column(String(100), nullable=True)
+    status = Column(String(20), default="OPEN")  # OPEN | PARTIAL | PAID | OVERDUE
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, onupdate=func.now())
