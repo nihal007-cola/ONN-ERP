@@ -236,3 +236,28 @@ def delete_party(
     party.status = "INACTIVE"
     db.commit()
     return {"success": True, "message": "Party deleted successfully"}
+
+@router.put("/buyers/{buyer_id}/price-list")
+def assign_buyer_price_list(
+    buyer_id: str,
+    data: Dict,
+    db: Session = Depends(get_db),
+    business_id: str = Depends(current_business_id),
+):
+    """Assign a price list (e.g. WSP) to a buyer party."""
+    from ...models.master import PriceList
+    party = db.query(MasterData).filter(
+        MasterData.id == buyer_id,
+        MasterData.business_id == business_id,
+        MasterData.category == "BUYER",
+    ).first()
+    if not party:
+        raise HTTPException(status_code=404, detail="Buyer not found")
+    pl_id = data.get("price_list_id")
+    if pl_id is not None:
+        pl = db.query(PriceList).filter(PriceList.id == pl_id, PriceList.business_id == business_id).first()
+        if not pl:
+            raise HTTPException(status_code=404, detail="Price list not found")
+    party.price_list_id = pl_id
+    db.commit()
+    return {"success": True, "buyer_id": buyer_id, "price_list_id": pl_id}

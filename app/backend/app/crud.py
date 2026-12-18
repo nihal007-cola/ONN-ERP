@@ -74,6 +74,7 @@ def add_master_entity(db: Session, business_id: str, data: Dict):
         contact_no=data.get('contact_no', ''),
         email=data.get('email', ''),
         payment_term=data.get('payment_term', ''),
+        price_list_id=data.get('price_list_id') or None,
         status="ACTIVE"
     )
     db.add(entity)
