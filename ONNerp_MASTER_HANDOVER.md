@@ -605,3 +605,84 @@ Purchase → godown → transfer (Material Transfer Stock Entry, purpose=Materia
 
 ### 18.4 Next step (pending decision)
 - Build remaining Option A pieces (Set Retail Price + gate + dispatch size-matrix + Purchase FG UI) first, then full workflow walk + batched UI verification — OR walk a buyer order through the 10 stages now to smoke-test per-size FG inspection against real data.
+
+---
+
+## 19. LOCKED — GINESYS-PARITY PURCHASE + POS FULL SCOPE, BUILD ORDER, RULES (2026-12-18)
+
+### 19.1 North star
+Purchase + POS (business side, non-manufacturing) must be **Ginesys-equivalent** — an accountant familiar with Ginesys picks it up and operates it. No shortcuts. All features. The 10-stage manufacturing flow ties into the same business pipeline (FG inventory, size-matrix dispatch, price lists, document numbering) — no parallel silos.
+
+### 19.2 Pricing — Ginesys Price List model (replaces MasterFG.retail_price shortcut)
+- `price_lists`: id, business_id, name, price_type (RSP | WSP | MRP | STANDARD | EFFECTIVE | FIFO), factor_pct (markup/markdown on base), include_tax, round_off (UPPER/LOWER/ROUND), is_active.
+- `price_list_items`: price_list_id, master_fg_id, rate, fixed_price flag, effective_from/to, date-range exceptions.
+- `master_data.price_list_id`: buyer party assigned to a price list (B2B invoice resolves rate from it).
+- `store_price_overrides`: store-wise RSP override.
+- Retail gate: **RSP price list** must have a rate for design+colour before retail transfer/dispatch. Remove `MasterFG.retail_price` shortcut.
+- B2B rate: buyer party → assigned price list (WSP) → design+colour rate.
+
+### 19.3 Document Numbering Scheme
+- `document_numbering`: business_id, doc_type (INVOICE | CHALLAN | GRN | PO | CN), basis (SITE | ORG | ORG_GROUP), site_id, prefix, suffix, auto_length, next_seq.
+- Auto-generated for invoice/challan/GRN/PO/CN. Invoice number = supplier/tenant series (no buyer reference).
+
+### 19.4 Procurement full cycle
+- Purchase Indent → Purchase Order → GRN (full workflow, approvals).
+- Vendor rate contracts (vendor + item + rate + validity).
+- Landed cost calculation (freight/duty/handling → allocated to item cost).
+- Purchase returns + debit notes (linked to financials).
+- Accounts Payable: vendor-wise ageing + payment scheduling.
+- Multi-vendor / multi-warehouse GRN with batch tracking; vendor compliance.
+- Procurement COGS flows to P&L.
+
+### 19.5 POS full capability (Ginesys parity)
+- Promotions engine: BOGO, buy-X-get-Y, category %, slab, coupon, date-windowed, store-specific, customer-segment — auto-applied (HO-defined).
+- Manual discounts with **OTP approval** (discount request → manager OTP → apply).
+- Layaways: reserve + partial payment + final invoice.
+- Store petty expenses: till-level expense entry + cash reconciliation.
+- Gift vouchers: issue, partial redeem, expiry, third-party e-GV.
+- Cash management: denomination count, X/Z report, cash difference.
+- Returns/exchange: GST credit note (built); exchange flow.
+- e-invoicing/IRN + e-way bill (B2B dispatch).
+- GST-compliant invoices + reconciliation; offline billing sync; POS order management.
+
+### 19.6 WMS / bin-level
+- `bin_locations` master (store → rack → bin).
+- Reserve inventory against orders; pick-list / count flows.
+
+### 19.7 Omnichannel
+- Ship-from-store, BOPIS, marketplace order intake (Amazon/Flipkart/Myntra/Shopify etc.), unified inventory across ERP/POS/WMS, auto-reconcile inter-branch movements.
+
+### 19.8 FG dispatch rework (B2B)
+- Size-matrix modal (rows design+colour, columns sizes, cells = PO remaining per size).
+- Auto-pick units by design+colour+size from godown.
+- Unit status → **DISPATCHED** (new status; B2B dispatch ≠ retail SOLD).
+- Auto invoice + challan numbers from Document Numbering Scheme.
+- GST invoice (bulk matrix) using buyer party's WSP price list; CGST/SGST intra vs IGST inter (buyer state vs tenant state); buyer GSTIN + place of supply.
+- Ginesys two-step: **Delivery Challan first → Sales Invoice generated from challan**.
+- ERPNext Sales Invoice push (submitted, HSN + tax template).
+
+### 19.9 Customer info
+- **Name + mobile number** collected for every customer (walk-in optional; B2B mandatory) — added to POS customer capture, party master (`master_data`), invoices, and receipt.
+
+### 19.10 Manufacturing tie-in
+- 10-stage manufacturing feeds the same business pipeline: FG inventory (godown), size-matrix dispatch, price lists, document numbering. Option A size-through-chain already landed (Sections 17–18).
+
+### 19.11 Build order (assistant decides — no sequencing questions)
+1. Pricing (price_lists, price_list_items, master_data.price_list_id, store_price_overrides; retire MasterFG.retail_price shortcut).
+2. Document Numbering Scheme (`document_numbering`).
+3. Procurement full cycle (Indent → PO → GRN, rate contracts, landed cost, returns, AP).
+4. POS features (promotions engine, OTP discount approval, layaways, petty expenses, gift vouchers full, cash mgmt).
+5. e-invoicing / e-way bill.
+6. WMS bin-level + omnichannel.
+7. FG dispatch rework (size-matrix + auto-pick + DISPATCHED + numbering + GST invoice + challan→invoice).
+8. Manufacturing tie-in + `master_data.state` + customer name/mobile.
+
+### 19.12 Locked rules — this session and the ENTIRE build
+- **No shortcuts.** All features.
+- **No diversions from this plan.** No pivoting questions unless absolutely necessary.
+- **Assistant decides sequencing** — user is not asked "which first" again.
+- **Every response starts with `ERP.`**
+- **One terminal command per turn** — no batching, wait for output.
+- **Confirm understanding before code changes.**
+- **Final UI testing is done once the build is complete — part-wise, in batches.** Per-step verification is programmatic only (curl/python/node --check); no mid-build browser verification.
+- No browser `prompt()`/`alert()`; never `docker compose down -v`; bump cache-busters (`app.js?v=N`, `pos.js?v=N`) on frontend edits; commit + push after each verified step.
