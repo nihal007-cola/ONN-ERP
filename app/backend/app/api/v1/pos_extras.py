@@ -20,7 +20,7 @@ router = APIRouter(prefix="/api", tags=["POS Extras"])
 # ============== PROMOTIONS ==============
 class PromoIn(BaseModel):
     name: str
-    rule_type: str = "PERCENT"   # PERCENT | FLAT | CATEGORY_PCT | COUPON | BOGO
+    rule_type: str = "PERCENT"   # PERCENT | FLAT | CATEGORY_PCT | COUPON | BOGO | BUY_X_GET_Y | SLAB
     value: float = 0
     category_or_sku: Optional[str] = None
     coupon_code: Optional[str] = None
@@ -28,6 +28,20 @@ class PromoIn(BaseModel):
     active_from: Optional[str] = None
     active_to: Optional[str] = None
     is_active: bool = True
+    # PO4.1/PO4.2 extended fields
+    buy_qty: Optional[int] = None
+    get_qty: Optional[int] = None
+    get_discount_pct: float = 100
+    get_item_scope: Optional[str] = None
+    slab_json: Optional[str] = None
+    store_id: Optional[str] = None
+    customer_segment: Optional[str] = None
+    priority: int = 100
+    stackable: bool = True
+    auto_apply: bool = False
+    max_discount_amount: Optional[float] = None
+    usage_limit_total: Optional[int] = None
+    usage_limit_per_customer: Optional[int] = None
 
 
 @router.get("/pos/promotions")
@@ -39,6 +53,14 @@ def list_promotions(db: Session = Depends(get_db), business_id: str = Depends(cu
         "min_bill": float(p.min_bill or 0), "is_active": p.is_active,
         "active_from": p.active_from.isoformat() if p.active_from else None,
         "active_to": p.active_to.isoformat() if p.active_to else None,
+        "buy_qty": p.buy_qty, "get_qty": p.get_qty,
+        "get_discount_pct": float(p.get_discount_pct if p.get_discount_pct is not None else 100),
+        "get_item_scope": p.get_item_scope, "slab_json": p.slab_json,
+        "store_id": p.store_id, "customer_segment": p.customer_segment,
+        "priority": p.priority, "stackable": p.stackable, "auto_apply": p.auto_apply,
+        "max_discount_amount": float(p.max_discount_amount) if p.max_discount_amount is not None else None,
+        "usage_limit_total": p.usage_limit_total, "usage_limit_per_customer": p.usage_limit_per_customer,
+        "used_count": p.used_count or 0,
     } for p in rows]
 
 
@@ -50,6 +72,14 @@ def create_promotion(body: PromoIn, db: Session = Depends(get_db), business_id: 
         min_bill=body.min_bill, is_active=body.is_active,
         active_from=datetime.fromisoformat(body.active_from) if body.active_from else None,
         active_to=datetime.fromisoformat(body.active_to) if body.active_to else None,
+        buy_qty=body.buy_qty, get_qty=body.get_qty, get_discount_pct=body.get_discount_pct,
+        get_item_scope=body.get_item_scope, slab_json=body.slab_json,
+        store_id=body.store_id, customer_segment=body.customer_segment,
+        priority=body.priority, stackable=body.stackable, auto_apply=body.auto_apply,
+        max_discount_amount=body.max_discount_amount,
+        usage_limit_total=body.usage_limit_total,
+        usage_limit_per_customer=body.usage_limit_per_customer,
+        used_count=0,
     )
     db.add(p); db.commit(); db.refresh(p)
     return {"success": True, "id": p.id, "name": p.name}

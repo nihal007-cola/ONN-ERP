@@ -281,29 +281,33 @@ def pos_quote(body: QuoteIn, db: Session = Depends(get_db), business_id: str = D
             "discount_amount": l.discount_amount,
             "hsn_code": None,
         })
-    # apply active promotion / coupon (from pos_extras.find_active_promo)
-    promo_applied = None
+    # PO4.2 — full Ginesys promotions engine (auto-apply + coupon + stacking)
     bill_discount = body.bill_discount
     bill_discount_type = body.bill_discount_type
+    promos_applied = []
     try:
-        from .pos_extras import find_active_promo
-        promo = find_active_promo(db, business_id, body.coupon_code)
-        if promo:
-            subtotal = sum((l.get("unit_price") or 0) * (l.get("qty") or 1) for l in lines_payload)
-            if subtotal >= float(promo.min_bill or 0):
-                rtype = (promo.rule_type or "").upper()
-                val = float(promo.value or 0)
-                if rtype in ("PERCENT", "CATEGORY_PCT", "COUPON"):
-                    # apply as line discount pct across matching lines (category if CATEGORY_PCT)
-                    for l in lines_payload:
-                        if rtype == "CATEGORY_PCT" and promo.category_or_sku and promo.category_or_sku not in (l.get("fg_code") or ""):
-                            continue
-                        l["discount_pct"] = float(l.get("discount_pct") or 0) + val
-                    promo_applied = {"id": promo.id, "name": promo.name, "rule_type": rtype, "value": val}
-                elif rtype == "FLAT":
-                    bill_discount = float(bill_discount or 0) + val
-                    bill_discount_type = "AMOUNT"
-                    promo_applied = {"id": promo.id, "name": promo.name, "rule_type": rtype, "value": val}
+        from ...core.promotions import evaluate_promotions
+        subtotal = sum((l.get("unit_price") or 0) * (l.get("qty") or 1) for l in lines_payload)
+        # customer segment: B2B when a customer_gstin present else WALK_IN
+        segment = "B2B" if body.customer_gstin else "WALK_IN"
+        ev = evaluate_promotions(
+            db, business_id, lines_payload,
+            store_id=body.store_id, customer_segment=segment,
+            coupon_code=body.coupon_code, subtotal=subtotal,
+        )
+        # merge line-level discounts
+        for l in lines_payload:
+            bc = l.get("barcode_id")
+            add_pct = ev["line_pct"].get(bc, 0.0)
+            add_amt = ev["line_amt"].get(bc, 0.0)
+            if add_pct:
+                l["discount_pct"] = float(l.get("discount_pct") or 0) + add_pct
+            if add_amt:
+                l["discount_amount"] = float(l.get("discount_amount") or 0) + add_amt
+        if ev["bill_discount"]:
+            bill_discount = float(bill_discount or 0) + ev["bill_discount"]
+            bill_discount_type = "AMOUNT"
+        promos_applied = ev["applied"]
     except Exception as e:
         print("promo apply error:", e)
 
@@ -315,7 +319,8 @@ def pos_quote(body: QuoteIn, db: Session = Depends(get_db), business_id: str = D
         bill_discount=bill_discount,
         bill_discount_type=bill_discount_type,
     )
-    b["promotion"] = promo_applied
+    b["promotion"] = promos_applied[0] if promos_applied else None
+    b["promotions"] = promos_applied
     return {"success": True, "breakdown": b}
 
 # ---------- POS Sale ----------
@@ -399,28 +404,31 @@ def pos_sale(body: SaleIn, db: Session = Depends(get_db), user: User = Depends(g
             "hsn_code": None,
         })
 
-    # apply active promotion / coupon
-    promo_applied = None
+    # PO4.2 — full Ginesys promotions engine (auto-apply + coupon + stacking)
     bill_discount = body.bill_discount
     bill_discount_type = body.bill_discount_type
+    promos_applied = []
     try:
-        from .pos_extras import find_active_promo
-        promo = find_active_promo(db, business_id, body.coupon_code)
-        if promo:
-            subtotal = sum((l.get("unit_price") or 0) * (l.get("qty") or 1) for l in lines_payload)
-            if subtotal >= float(promo.min_bill or 0):
-                rtype = (promo.rule_type or "").upper()
-                val = float(promo.value or 0)
-                if rtype in ("PERCENT", "CATEGORY_PCT", "COUPON"):
-                    for l in lines_payload:
-                        if rtype == "CATEGORY_PCT" and promo.category_or_sku and promo.category_or_sku not in (l.get("fg_code") or ""):
-                            continue
-                        l["discount_pct"] = float(l.get("discount_pct") or 0) + val
-                    promo_applied = {"id": promo.id, "name": promo.name, "rule_type": rtype, "value": val}
-                elif rtype == "FLAT":
-                    bill_discount = float(bill_discount or 0) + val
-                    bill_discount_type = "AMOUNT"
-                    promo_applied = {"id": promo.id, "name": promo.name, "rule_type": rtype, "value": val}
+        from ...core.promotions import evaluate_promotions
+        subtotal = sum((l.get("unit_price") or 0) * (l.get("qty") or 1) for l in lines_payload)
+        segment = "B2B" if body.customer_gstin else "WALK_IN"
+        ev = evaluate_promotions(
+            db, business_id, lines_payload,
+            store_id=body.store_id, customer_segment=segment,
+            coupon_code=body.coupon_code, subtotal=subtotal,
+        )
+        for l in lines_payload:
+            bc = l.get("barcode_id")
+            add_pct = ev["line_pct"].get(bc, 0.0)
+            add_amt = ev["line_amt"].get(bc, 0.0)
+            if add_pct:
+                l["discount_pct"] = float(l.get("discount_pct") or 0) + add_pct
+            if add_amt:
+                l["discount_amount"] = float(l.get("discount_amount") or 0) + add_amt
+        if ev["bill_discount"]:
+            bill_discount = float(bill_discount or 0) + ev["bill_discount"]
+            bill_discount_type = "AMOUNT"
+        promos_applied = ev["applied"]
     except Exception as e:
         print("promo apply error:", e)
 
@@ -567,6 +575,18 @@ def pos_sale(body: SaleIn, db: Session = Depends(get_db), user: User = Depends(g
         "state": getattr(st_row, "state", None) or "West Bengal",
         "gstin": getattr(st_row, "gstin", None) or "",
     }
+    # PO4.2 — bump used_count for each applied promo
+    try:
+        if promos_applied:
+            from ...models.pos import POSPromotion as _PP
+            for _ap in promos_applied:
+                _p = db.query(_PP).filter(_PP.id == _ap["id"]).first()
+                if _p:
+                    _p.used_count = (_p.used_count or 0) + 1
+            db.commit()
+    except Exception as _e:
+        print("promo used_count bump error:", _e)
+
     return {
         "success": True, "order_id": order.id, "invoice_number": order.invoice_number,
         "total": b["grand_total"], "taxable": b["taxable_value"],
