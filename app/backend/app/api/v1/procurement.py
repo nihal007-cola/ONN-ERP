@@ -212,3 +212,241 @@ def resolve_vendor_rate(db: Session, business_id: str, vendor_id: str, master_fg
             continue
         return float(rc.rate)
     return None
+
+
+# ============== PURCHASE RETURNS + DEBIT NOTE (PR3.9) ==============
+class PRLineIn(BaseModel):
+    master_fg_id: Optional[str] = None
+    item_code: Optional[str] = None
+    qty: float
+    rate: float
+    remarks: Optional[str] = None
+
+
+class PRCreateIn(BaseModel):
+    vendor_id: str
+    po_id: Optional[int] = None
+    grn_ref: Optional[str] = None
+    reason: Optional[str] = None
+    lines: list[PRLineIn]
+
+
+@router.get("/purchase-returns")
+def list_purchase_returns(db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    rows = db.query(PurchaseReturn).filter(PurchaseReturn.business_id == business_id).order_by(PurchaseReturn.id.desc()).limit(200).all()
+    out = []
+    for r in rows:
+        lines = db.query(PurchaseReturnLine).filter(PurchaseReturnLine.return_id == r.id).all()
+        out.append({
+            "id": r.id, "return_no": r.return_no, "debit_note_no": r.debit_note_no,
+            "vendor_id": r.vendor_id, "po_id": r.po_id, "grn_ref": r.grn_ref,
+            "reason": r.reason, "total_qty": float(r.total_qty or 0), "total_amount": float(r.total_amount or 0),
+            "status": r.status, "erpnext_debit_note": r.erpnext_debit_note,
+            "lines": [{"id": l.id, "master_fg_id": l.master_fg_id, "item_code": l.item_code,
+                       "qty": float(l.qty or 0), "rate": float(l.rate or 0), "amount": float(l.amount or 0)} for l in lines],
+        })
+    return out
+
+
+@router.post("/purchase-returns")
+def create_purchase_return(body: PRCreateIn, db: Session = Depends(get_db), user: User = Depends(get_current_user), business_id: str = Depends(current_business_id)):
+    vendor = db.query(MasterData).filter(MasterData.id == body.vendor_id, MasterData.business_id == business_id).first()
+    if not vendor:
+        raise HTTPException(404, "Vendor not found")
+    if not body.lines:
+        raise HTTPException(400, "At least one line required")
+
+    cnt = db.query(PurchaseReturn).filter(PurchaseReturn.business_id == business_id).count() + 1
+    return_no = f"PRET-{cnt:04d}"
+    debit_no = f"DN-{cnt:04d}"
+
+    total_qty = sum(float(l.qty or 0) for l in body.lines)
+    total_amt = sum(float(l.qty or 0) * float(l.rate or 0) for l in body.lines)
+
+    pr = PurchaseReturn(
+        business_id=business_id, return_no=return_no, debit_note_no=debit_no,
+        vendor_id=vendor.id, po_id=body.po_id, grn_ref=body.grn_ref, reason=body.reason,
+        total_qty=total_qty, total_amount=total_amt, status="OPEN",
+    )
+    db.add(pr); db.flush()
+
+    erp_items = []
+    for l in body.lines:
+        amt = float(l.qty or 0) * float(l.rate or 0)
+        fg = None
+        if l.master_fg_id:
+            fg = db.query(MasterFG).filter(MasterFG.id == int(l.master_fg_id)).first()
+        item_code = l.item_code or (fg.fg_code if fg else None)
+        db.add(PurchaseReturnLine(
+            return_id=pr.id, master_fg_id=l.master_fg_id, item_code=item_code,
+            qty=l.qty, rate=l.rate, amount=amt, remarks=l.remarks,
+        ))
+        if item_code:
+            erp_items.append({"item_code": item_code, "qty": float(l.qty), "rate": float(l.rate)})
+    db.commit(); db.refresh(pr)
+
+    # ERPNext Purchase Return (Debit Note) — draft; submitted if possible
+    if erp_items:
+        try:
+            import asyncio
+            from ...erpnext.client import erpnext_client
+            from ...models.master import Store
+            gd = db.query(Store).filter(Store.business_id == business_id, Store.type == "GODOWN").first()
+            wh = (gd.erpnext_warehouse if gd and gd.erpnext_warehouse else None) or "Stores - ONNA"
+            for it in erp_items:
+                it["warehouse"] = wh
+                it["qty"] = -abs(float(it["qty"]))
+            inv = asyncio.run(erpnext_client.create_doc("Purchase Invoice", {
+                "supplier": vendor.name,
+                "company": "ONN Apparel",
+                "is_return": 1,
+                "update_stock": 1,
+                "items": erp_items,
+            }))
+            try:
+                asyncio.run(erpnext_client.submit_doc("Purchase Invoice", inv.get("name")))
+            except Exception as se:
+                print("Purchase Return (Debit Note) submit failed:", se)
+            pr.erpnext_debit_note = inv.get("name")
+            pr.status = "COMPLETED"
+            db.commit()
+        except Exception as e:
+            print("ERPNext Purchase Return failed:", e)
+
+    return {
+        "success": True, "id": pr.id, "return_no": pr.return_no, "debit_note_no": pr.debit_note_no,
+        "total_qty": float(pr.total_qty), "total_amount": float(pr.total_amount),
+        "erpnext_debit_note": pr.erpnext_debit_note, "status": pr.status,
+    }
+
+
+@router.post("/purchase-returns/{pr_id}/cancel")
+def cancel_purchase_return(pr_id: int, db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    pr = db.query(PurchaseReturn).filter(PurchaseReturn.id == pr_id, PurchaseReturn.business_id == business_id).first()
+    if not pr:
+        raise HTTPException(404, "Purchase return not found")
+    if pr.status == "COMPLETED":
+        raise HTTPException(400, "Completed return cannot be cancelled")
+    pr.status = "CANCELLED"
+    db.commit()
+    return {"success": True, "id": pr.id, "status": pr.status}
+
+
+# ============== ACCOUNTS PAYABLE + AGEING + PAYMENTS (PR3.10) ==============
+class APCreateIn(BaseModel):
+    vendor_id: str
+    invoice_ref: Optional[str] = None
+    po_id: Optional[int] = None
+    amount: float
+    due_date: Optional[str] = None  # ISO date
+    notes: Optional[str] = None
+
+
+@router.get("/ap")
+def list_ap(
+    status: Optional[str] = None,
+    vendor_id: Optional[str] = None,
+    db: Session = Depends(get_db),
+    business_id: str = Depends(current_business_id),
+):
+    q = db.query(AccountsPayable).filter(AccountsPayable.business_id == business_id)
+    if status:
+        q = q.filter(AccountsPayable.status == status)
+    if vendor_id:
+        q = q.filter(AccountsPayable.vendor_id == vendor_id)
+    rows = q.order_by(AccountsPayable.id.desc()).limit(300).all()
+    now = datetime.now()
+    out = []
+    for r in rows:
+        bal = float(r.amount or 0) - float(r.paid_amount or 0)
+        days = None
+        if r.due_date:
+            days = (now - r.due_date).days
+        out.append({
+            "id": r.id, "vendor_id": r.vendor_id, "invoice_ref": r.invoice_ref, "po_id": r.po_id,
+            "amount": float(r.amount or 0), "paid_amount": float(r.paid_amount or 0), "balance": bal,
+            "due_date": r.due_date.isoformat() if r.due_date else None,
+            "overdue_days": days if (days is not None and days > 0 and bal > 0) else 0,
+            "paid": bool(r.paid), "paid_at": r.paid_at.isoformat() if r.paid_at else None,
+            "payment_ref": r.payment_ref, "status": r.status, "notes": r.notes,
+        })
+    return out
+
+
+@router.post("/ap")
+def create_ap(body: APCreateIn, db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    vendor = db.query(MasterData).filter(MasterData.id == body.vendor_id, MasterData.business_id == business_id).first()
+    if not vendor:
+        raise HTTPException(404, "Vendor not found")
+    if body.amount <= 0:
+        raise HTTPException(400, "amount must be > 0")
+    due = None
+    if body.due_date:
+        try:
+            due = datetime.fromisoformat(body.due_date)
+        except Exception:
+            raise HTTPException(400, "due_date must be ISO date (YYYY-MM-DD)")
+    ap = AccountsPayable(
+        business_id=business_id, vendor_id=vendor.id, invoice_ref=body.invoice_ref,
+        po_id=body.po_id, amount=body.amount, paid_amount=0, due_date=due,
+        status="OPEN", notes=body.notes,
+    )
+    db.add(ap); db.commit(); db.refresh(ap)
+    return {"success": True, "id": ap.id, "amount": float(ap.amount), "status": ap.status}
+
+
+class APPayIn(BaseModel):
+    amount: float
+    payment_ref: Optional[str] = None
+
+
+@router.post("/ap/{ap_id}/pay")
+def pay_ap(ap_id: int, body: APPayIn, db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    ap = db.query(AccountsPayable).filter(AccountsPayable.id == ap_id, AccountsPayable.business_id == business_id).first()
+    if not ap:
+        raise HTTPException(404, "AP record not found")
+    if body.amount <= 0:
+        raise HTTPException(400, "amount must be > 0")
+    bal = float(ap.amount or 0) - float(ap.paid_amount or 0)
+    if body.amount > bal + 0.01:
+        raise HTTPException(400, f"Payment exceeds balance ({bal:.2f})")
+    ap.paid_amount = float(ap.paid_amount or 0) + body.amount
+    ap.payment_ref = body.payment_ref or ap.payment_ref
+    if float(ap.paid_amount) >= float(ap.amount) - 0.01:
+        ap.paid = True
+        ap.paid_at = datetime.now()
+        ap.status = "PAID"
+    else:
+        ap.status = "PARTIAL"
+    db.commit()
+    return {"success": True, "id": ap.id, "paid_amount": float(ap.paid_amount), "balance": float(ap.amount) - float(ap.paid_amount), "status": ap.status}
+
+
+@router.get("/ap/ageing")
+def ap_ageing(db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    """Standard ageing buckets: Current (not due), 1-30, 31-60, 61-90, 90+ days overdue."""
+    now = datetime.now()
+    rows = db.query(AccountsPayable).filter(
+        AccountsPayable.business_id == business_id, AccountsPayable.paid == False
+    ).all()
+    buckets = {"current": 0.0, "1_30": 0.0, "31_60": 0.0, "61_90": 0.0, "90_plus": 0.0, "total": 0.0}
+    for r in rows:
+        bal = float(r.amount or 0) - float(r.paid_amount or 0)
+        if bal <= 0:
+            continue
+        buckets["total"] += bal
+        if not r.due_date:
+            buckets["current"] += bal
+            continue
+        days = (now - r.due_date).days
+        if days <= 0:
+            buckets["current"] += bal
+        elif days <= 30:
+            buckets["1_30"] += bal
+        elif days <= 60:
+            buckets["31_60"] += bal
+        elif days <= 90:
+            buckets["61_90"] += bal
+        else:
+            buckets["90_plus"] += bal
+    return buckets
