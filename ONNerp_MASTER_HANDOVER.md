@@ -707,13 +707,13 @@ Status legend: ⬜ not started · 🟡 in progress · ✅ done. **Session change
 - P1.12 ✅ Commit/push Phase 1.
 
 ### PHASE 2 — DOCUMENT NUMBERING SCHEME
-- DN2.1 ⬜ Schema: `document_numbering` (business_id, doc_type INVOICE|CHALLAN|GRN|PO|CN, basis SITE|ORG|ORG_GROUP, site_id, prefix, suffix, auto_length, next_seq).
-- DN2.2 ⬜ Seed default schemes per tenant (INVOICE/CHALLAN/GRN/PO/CN, supplier/tenant series — no buyer reference).
-- DN2.3 ⬜ Number generator util `next_doc_number(db, business_id, doc_type, site_id)` used by all docs.
-- DN2.4 ⬜ Wire into POS sale invoice no (`{store}/{FY}/{seq}` replaced by scheme), returns credit note, purchase PO, GRN, challan.
-- DN2.5 ⬜ API: document_numbering CRUD + preview-next-number.
-- DN2.6 ⬜ Frontend: Document Numbering settings UI.
-- DN2.7 ⬜ Commit/push Phase 2.
+- DN2.1 ✅ Schema: `document_numbering` (business_id, doc_type INVOICE|CHALLAN|GRN|PO|CN, basis SITE|ORG|ORG_GROUP, site_id, prefix, suffix, auto_length, next_seq).
+- DN2.2 ✅ Seed default schemes per tenant (INVOICE/CHALLAN/GRN/PO/CN, supplier/tenant series — no buyer reference).
+- DN2.3 ✅ Number generator util `next_doc_number(db, business_id, doc_type, site_id)` used by all docs.
+- DN2.4 ✅ Wire into POS sale invoice no (`{store}/{FY}/{seq}` replaced by scheme), returns credit note, purchase PO, GRN, challan.
+- DN2.5 ✅ API: document_numbering CRUD + preview-next-number.
+- DN2.6 ✅ Frontend: Document Numbering settings UI.
+- DN2.7 ✅ Commit/push Phase 2.
 
 ### PHASE 3 — PROCUREMENT FULL CYCLE (Purchase (FG) + RM)
 - PR3.1 ⬜ Schema: `purchase_indents` (+ lines) — Indent → PO workflow.
