@@ -31,6 +31,19 @@ class POSSession(Base):
     cash_difference_reason = Column(Text, nullable=True)
 
 
+class BinLocation(Base):
+    __tablename__ = "bin_locations"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), index=True, nullable=False)
+    store_id = Column(String(50), ForeignKey("stores.id"), nullable=False, index=True)
+    rack_code = Column(String(40), nullable=False)
+    bin_code = Column(String(40), nullable=True)
+    label = Column(String(100), nullable=False)
+    zone = Column(String(40), nullable=True)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+
 class EWayBill(Base):
     __tablename__ = "eway_bills"
     id = Column(Integer, primary_key=True, autoincrement=True)
