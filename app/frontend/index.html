@@ -337,6 +337,10 @@ details.nav-accordion .nav-subitems .nav-item {
                     <div class="nav-subitems">
                         <div class="nav-item" data-module="PURCHASE_VENDOR_PO"><i class="fas fa-file-invoice"></i> <span>Vendor PO</span></div>
                         <div class="nav-item" data-module="PURCHASE_GRN"><i class="fas fa-dolly"></i> <span>Purchase GRN</span></div>
+                        <div class="nav-item" data-module="PROCUREMENT_INDENTS"><i class="fas fa-clipboard-list"></i> <span>Indents</span></div>
+                        <div class="nav-item" data-module="PROCUREMENT_RATES"><i class="fas fa-file-signature"></i> <span>Rate Contracts</span></div>
+                        <div class="nav-item" data-module="PROCUREMENT_RETURNS"><i class="fas fa-undo"></i> <span>Purchase Returns</span></div>
+                        <div class="nav-item" data-module="PROCUREMENT_AP"><i class="fas fa-money-bill-wave"></i> <span>Accounts Payable</span></div>
                     </div>
                 </details>
 
@@ -1199,6 +1203,13 @@ details.nav-accordion .nav-subitems .nav-item {
                     <div id="retMsg" style="font-size:13px;color:#f59e0b;min-height:18px;"></div>
                 </div>
             </div>
+            <!-- ===== Feature module placeholders (erp_features.js) ===== -->
+            <div class="module-content" id="module-PURCHASE_VENDOR_PO"><div class="content-header"><h2><i class="fas fa-file-invoice"></i> Vendor PO (Purchase FG)</h2></div><div data-feature-body></div></div>
+            <div class="module-content" id="module-PURCHASE_GRN"><div class="content-header"><h2><i class="fas fa-dolly"></i> Purchase GRN</h2></div><div data-feature-body></div></div>
+            <div class="module-content" id="module-PROCUREMENT_INDENTS"><div data-feature-body></div></div>
+            <div class="module-content" id="module-PROCUREMENT_RATES"><div data-feature-body></div></div>
+            <div class="module-content" id="module-PROCUREMENT_RETURNS"><div data-feature-body></div></div>
+            <div class="module-content" id="module-PROCUREMENT_AP"><div data-feature-body></div></div>
 </main>
     </div>
 
@@ -2195,7 +2206,8 @@ details.nav-accordion .nav-subitems .nav-item {
 
     <!-- Scripts -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-    <script src="/static/js/app.js?v=64"></script>
+    <script src="/static/js/app.js?v=65"></script>
+    <script src="/static/js/erp_features.js?v=1"></script>
     <script>
         function logout() {
             localStorage.removeItem("access_token");

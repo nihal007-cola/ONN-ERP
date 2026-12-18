@@ -5885,6 +5885,7 @@ document.addEventListener('DOMContentLoaded', function() {
             else if (savedModule === 'LABELS') labelPrintInitPage();
             else if (savedModule === 'PRICING') pricingInitPage();
             else if (savedModule === 'REPORTS') refreshDashboard();
+            else if (typeof ERPFeature !== 'undefined' && ERPFeature.init) ERPFeature.init(savedModule);
         }
     }
 
@@ -5961,6 +5962,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 labelPrintInitPage();
             } else if (module === 'PRICING') {
                 pricingInitPage();
+            } else if (typeof ERPFeature !== 'undefined' && ERPFeature.init) {
+                ERPFeature.init(module);
             }
 
             // Sync the mobile topbar title with the chosen module.
