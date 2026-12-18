@@ -140,6 +140,51 @@ class POSPromotion(Base):
     used_count = Column(Integer, default=0)
 
 
+class POSLayaway(Base):
+    __tablename__ = "pos_layaways"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), index=True, nullable=False)
+    store_id = Column(String(50), ForeignKey("stores.id"), nullable=False)
+    customer_name = Column(String(200), nullable=False)
+    customer_phone = Column(String(30), nullable=True)
+    customer_gstin = Column(String(50), nullable=True)
+    customer_state = Column(String(50), nullable=True)
+    status = Column(String(20), default="ACTIVE")  # ACTIVE | COMPLETED | CANCELLED | EXPIRED
+    total_amount = Column(Numeric(12, 2), default=0)
+    paid_amount = Column(Numeric(12, 2), default=0)
+    balance_amount = Column(Numeric(12, 2), default=0)
+    expires_at = Column(DateTime, nullable=True)
+    pos_order_id = Column(Integer, ForeignKey("pos_orders.id"), nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    completed_at = Column(DateTime, nullable=True)
+
+
+class POSLayawayLine(Base):
+    __tablename__ = "pos_layaway_lines"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    layaway_id = Column(Integer, ForeignKey("pos_layaways.id"), nullable=False, index=True)
+    barcode = Column(String(64), ForeignKey("fg_units.barcode_id"), nullable=False)
+    master_fg_id = Column(String(50), nullable=True)
+    unit_price = Column(Numeric(10, 2), nullable=False, default=0)
+    qty = Column(Integer, default=1)
+    fg_code = Column(String(100), nullable=True)
+    design_name = Column(String(200), nullable=True)
+    color = Column(String(50), nullable=True)
+    size = Column(String(20), nullable=True)
+
+
+class POSLayawayPayment(Base):
+    __tablename__ = "pos_layaway_payments"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    layaway_id = Column(Integer, ForeignKey("pos_layaways.id"), nullable=False, index=True)
+    amount = Column(Numeric(12, 2), nullable=False, default=0)
+    method = Column(String(20), default="CASH")  # CASH | CARD | UPI | WALLET | CREDIT
+    ref = Column(String(120), nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+
 class POSDiscountApproval(Base):
     __tablename__ = "pos_discount_approvals"
     id = Column(Integer, primary_key=True, autoincrement=True)
