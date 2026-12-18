@@ -31,6 +31,27 @@ class POSSession(Base):
     cash_difference_reason = Column(Text, nullable=True)
 
 
+class ShipRequest(Base):
+    __tablename__ = "ship_requests"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), index=True, nullable=False)
+    store_id = Column(String(50), ForeignKey("stores.id"), nullable=False)  # fulfilling store
+    channel = Column(String(20), default="ONLINE")  # ONLINE | MARKETPLACE | BOPIS_SHIP
+    external_order_ref = Column(String(120), nullable=True)
+    customer_name = Column(String(200), nullable=True)
+    customer_phone = Column(String(30), nullable=True)
+    customer_gstin = Column(String(50), nullable=True)
+    customer_state = Column(String(50), nullable=True)
+    barcode = Column(String(64), ForeignKey("fg_units.barcode_id"), nullable=True)
+    status = Column(String(20), default="OPEN")  # OPEN | RESERVED | SHIPPED | CANCELLED
+    pos_order_id = Column(Integer, ForeignKey("pos_orders.id"), nullable=True)
+    carrier = Column(String(120), nullable=True)
+    tracking_no = Column(String(120), nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    shipped_at = Column(DateTime, nullable=True)
+
+
 class InventoryReservation(Base):
     __tablename__ = "inventory_reservations"
     id = Column(Integer, primary_key=True, autoincrement=True)
