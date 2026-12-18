@@ -501,6 +501,7 @@ async function commitSale() {
         customer_name: document.getElementById('posCustName')?.value?.trim() || null,
         customer_phone: document.getElementById('posCustPhone')?.value?.trim() || null,
         customer_gstin: document.getElementById('posCustGstin')?.value?.trim() || null,
+        discount_request_id: (typeof POS.discountRequestId !== 'undefined' && POS.discountRequestId) ? POS.discountRequestId : undefined,
     };
 
     document.getElementById('payModal').classList.remove('active');
@@ -511,6 +512,7 @@ async function commitSale() {
         POS.quote = null;
         POS.couponCode = '';
         POS.billDiscount = 0;
+        if (typeof POS.discountRequestId !== 'undefined') POS.discountRequestId = null;
         document.getElementById('posCoupon').value = '';
         document.getElementById('posBillDisc').value = '';
         renderCart();
