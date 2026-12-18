@@ -105,11 +105,86 @@
     } catch (e) { body(module, `<div data-feature-body>Error: ${esc(e.message)}</div>`); }
   };
 
+  // ============ PRICE LISTS ============
+  FE.initPriceLists = async function () {
+    body('PRICE_LISTS', `<div data-feature-body>Loading…</div>`);
+    try {
+      const lists = await api('/pricing/price-lists');
+      const rows = (lists || []).map(l => `<tr><td>${l.id}</td><td>${esc(l.name)}</td><td>${esc(l.price_type)}</td><td>${l.is_active}</td></tr>`).join('');
+      body('PRICE_LISTS', `<div data-feature-body>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px;">
+          <div class="form-group"><label>Name</label><input id="fePlName" placeholder="Wholesale"></div>
+          <div class="form-group"><label>Type</label><select id="fePlType"><option>RSP</option><option>WSP</option><option>MRP</option><option>STANDARD</option></select></div>
+          <button class="btn btn-primary" onclick="ERPFeature.createPriceList()">Create List</button>
+          <button class="btn btn-outline" onclick="ERPFeature.initPriceLists()">Refresh</button>
+        </div>
+        <div id="fePlOut" style="color:#f59e0b;font-size:13px;margin-bottom:8px;"></div>
+        <table class="data-table"><thead><tr><th>ID</th><th>Name</th><th>Type</th><th>Active</th></tr></thead><tbody>${rows || '<tr><td colspan="4" style="text-align:center;color:#8b949e;">No price lists.</td></tr>'}</tbody></table>
+        <hr style="margin:14px 0;border-color:#30363d;">
+        <b>Set Price (design+colour)</b>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:8px;">
+          <div class="form-group"><label>MasterFG ID</label><input id="feSpFg" type="number" placeholder="1"></div>
+          <div class="form-group"><label>Type</label><select id="feSpType"><option>RSP</option><option>WSP</option></select></div>
+          <div class="form-group"><label>Rate ₹</label><input id="feSpRate" type="number" step="0.01"></div>
+          <div class="form-group"><label>Store (override, optional)</label><input id="feSpStore" placeholder="ST-RETAIL-01"></div>
+          <button class="btn btn-primary" onclick="ERPFeature.setPrice()">Set Price</button>
+        </div>
+        <div id="feSpOut" style="color:#f59e0b;font-size:13px;margin-top:6px;"></div></div>`);
+    } catch (e) { body('PRICE_LISTS', `<div data-feature-body>Error: ${esc(e.message)}</div>`); }
+  };
+  FE.createPriceList = async function () {
+    try {
+      const r = await api('/pricing/price-lists', { method: 'POST', body: JSON.stringify({ name: $('fePlName').value || 'List', price_type: $('fePlType').value }) });
+      $('fePlOut').textContent = 'Created ' + (r.name || r.id); await FE.initPriceLists();
+    } catch (e) { $('fePlOut').textContent = 'Error: ' + e.message; }
+  };
+  FE.setPrice = async function () {
+    try {
+      const r = await api('/pricing/set-rate', { method: 'POST', body: JSON.stringify({
+        master_fg_id: parseInt($('feSpFg').value), price_type: $('feSpType').value,
+        rate: parseFloat($('feSpRate').value), store_id: $('feSpStore').value || null,
+      }) });
+      $('feSpOut').textContent = 'Set ₹' + r.rate + ' (' + (r.price_type || 'override') + ')';
+    } catch (e) { $('feSpOut').textContent = 'Error: ' + e.message; }
+  };
+
+  // ============ DOCUMENT NUMBERING ============
+  FE.initDocNumbering = async function () {
+    body('DOC_NUMBERING', `<div data-feature-body>Loading…</div>`);
+    try {
+      const rows = await api('/document-numbering');
+      const tbl = (rows || []).map(r => `<tr><td>${r.id}</td><td>${esc(r.doc_type)}</td><td>${esc(r.basis)}</td><td>${esc(r.site_id || '')}</td><td>${esc(r.prefix)}</td><td>${esc(r.suffix || '')}</td><td>${r.auto_length}</td><td>${r.next_seq}</td></tr>`).join('');
+      body('DOC_NUMBERING', `<div data-feature-body>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px;">
+          <div class="form-group"><label>Doc Type</label><select id="feDnType"><option>INVOICE</option><option>CHALLAN</option><option>GRN</option><option>PO</option><option>CN</option></select></div>
+          <div class="form-group"><label>Basis</label><select id="feDnBasis"><option>ORG</option><option>SITE</option><option>ORG_GROUP</option></select></div>
+          <div class="form-group"><label>Site (optional)</label><input id="feDnSite" placeholder="ST-RETAIL-01"></div>
+          <div class="form-group"><label>Prefix</label><input id="feDnPrefix" placeholder="INV/"></div>
+          <button class="btn btn-primary" onclick="ERPFeature.createDocNum()">Create Scheme</button>
+          <button class="btn btn-outline" onclick="ERPFeature.initDocNumbering()">Refresh</button>
+        </div>
+        <div id="feDnOut" style="color:#f59e0b;font-size:13px;margin-bottom:8px;"></div>
+        <table class="data-table"><thead><tr><th>ID</th><th>Doc Type</th><th>Basis</th><th>Site</th><th>Prefix</th><th>Suffix</th><th>Len</th><th>Next</th></tr></thead><tbody>${tbl || '<tr><td colspan="8" style="text-align:center;color:#8b949e;">No schemes.</td></tr>'}</tbody></table></div>`);
+    } catch (e) { body('DOC_NUMBERING', `<div data-feature-body>Error: ${esc(e.message)}</div>`); }
+  };
+  FE.createDocNum = async function () {
+    try {
+      const r = await api('/document-numbering', { method: 'POST', body: JSON.stringify({
+        doc_type: $('feDnType').value, basis: $('feDnBasis').value,
+        site_id: $('feDnSite').value || null, prefix: $('feDnPrefix').value || '',
+        suffix: null, auto_length: 4, next_seq: 1, is_active: true,
+      }) });
+      $('feDnOut').textContent = 'Created scheme #' + r.id; await FE.initDocNumbering();
+    } catch (e) { $('feDnOut').textContent = 'Error: ' + e.message; }
+  };
+
   // ---------- dispatcher ----------
   FE.init = function (module) {
     if (module === 'PURCHASE_VENDOR_PO') return FE.initPurchaseVendorPO();
     if (module === 'PURCHASE_GRN') return FE.initPurchaseGRN();
     if (['PROCUREMENT_INDENTS', 'PROCUREMENT_RATES', 'PROCUREMENT_RETURNS', 'PROCUREMENT_AP'].includes(module)) return FE.initProcurement(module);
+    if (module === 'PRICE_LISTS') return FE.initPriceLists();
+    if (module === 'DOC_NUMBERING') return FE.initDocNumbering();
     // other module handlers added in later steps
     return null;
   };
