@@ -48,8 +48,14 @@ def create_po(body: POCreateIn, db: Session = Depends(get_db), business_id: str 
     total = sum(l.qty for l in body.lines)
     po = FGPurchaseOrder(business_id=business_id, po_number=po_no, vendor_id=vendor.id, status="OPEN", total_qty=total, received_qty=0)
     db.add(po); db.flush()
+    from .procurement import resolve_vendor_rate
     for l in body.lines:
-        db.add(FGPurchaseLine(po_id=po.id, master_fg_id=l.master_fg_id, qty=l.qty, rate=l.rate, received_qty=0))
+        rate = l.rate
+        if not rate:
+            cr = resolve_vendor_rate(db, business_id, vendor.id, l.master_fg_id)
+            if cr:
+                rate = cr
+        db.add(FGPurchaseLine(po_id=po.id, master_fg_id=l.master_fg_id, qty=l.qty, rate=rate, received_qty=0))
     db.commit(); db.refresh(po)
     return {"success": True, "po_id": po.id, "po_number": po.po_number, "total_qty": po.total_qty}
 

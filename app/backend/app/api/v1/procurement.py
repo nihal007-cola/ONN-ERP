@@ -122,3 +122,93 @@ def convert_indent_to_po(indent_id: int, body: ConvertPoIn, db: Session = Depend
     ind.po_id = po.id
     db.commit(); db.refresh(po)
     return {"success": True, "indent_id": ind.id, "po_id": po.id, "po_number": po.po_number}
+
+# ============== VENDOR RATE CONTRACTS ==============
+class RateContractIn(BaseModel):
+    vendor_id: str
+    master_fg_id: Optional[str] = None
+    item_code: Optional[str] = None
+    rate: float
+    valid_from: Optional[str] = None
+    valid_to: Optional[str] = None
+    is_active: bool = True
+
+
+@router.get("/rate-contracts")
+def list_rate_contracts(vendor_id: Optional[str] = None, master_fg_id: Optional[str] = None,
+                        db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    q = db.query(VendorRateContract).filter(VendorRateContract.business_id == business_id)
+    if vendor_id:
+        q = q.filter(VendorRateContract.vendor_id == vendor_id)
+    if master_fg_id:
+        q = q.filter(VendorRateContract.master_fg_id == master_fg_id)
+    rows = q.order_by(VendorRateContract.id.desc()).limit(200).all()
+    return [{
+        "id": r.id, "vendor_id": r.vendor_id, "master_fg_id": r.master_fg_id, "item_code": r.item_code,
+        "rate": float(r.rate or 0), "valid_from": r.valid_from.isoformat() if r.valid_from else None,
+        "valid_to": r.valid_to.isoformat() if r.valid_to else None, "is_active": r.is_active,
+    } for r in rows]
+
+
+@router.post("/rate-contracts")
+def create_rate_contract(body: RateContractIn, db: Session = Depends(get_db),
+                         business_id: str = Depends(current_business_id)):
+    vendor = db.query(MasterData).filter(MasterData.id == body.vendor_id, MasterData.business_id == business_id).first()
+    if not vendor:
+        raise HTTPException(404, "Vendor not found")
+    rc = VendorRateContract(
+        business_id=business_id, vendor_id=body.vendor_id, master_fg_id=body.master_fg_id,
+        item_code=body.item_code, rate=body.rate, is_active=body.is_active,
+        valid_from=datetime.fromisoformat(body.valid_from) if body.valid_from else None,
+        valid_to=datetime.fromisoformat(body.valid_to) if body.valid_to else None,
+    )
+    db.add(rc); db.commit(); db.refresh(rc)
+    return {"success": True, "id": rc.id, "rate": float(rc.rate)}
+
+
+@router.put("/rate-contracts/{rc_id}")
+def update_rate_contract(rc_id: int, body: RateContractIn, db: Session = Depends(get_db),
+                         business_id: str = Depends(current_business_id)):
+    rc = db.query(VendorRateContract).filter(VendorRateContract.id == rc_id, VendorRateContract.business_id == business_id).first()
+    if not rc:
+        raise HTTPException(404, "Rate contract not found")
+    rc.vendor_id = body.vendor_id
+    rc.master_fg_id = body.master_fg_id
+    rc.item_code = body.item_code
+    rc.rate = body.rate
+    rc.is_active = body.is_active
+    rc.valid_from = datetime.fromisoformat(body.valid_from) if body.valid_from else None
+    rc.valid_to = datetime.fromisoformat(body.valid_to) if body.valid_to else None
+    db.commit()
+    return {"success": True, "id": rc.id}
+
+
+@router.delete("/rate-contracts/{rc_id}")
+def delete_rate_contract(rc_id: int, db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    rc = db.query(VendorRateContract).filter(VendorRateContract.id == rc_id, VendorRateContract.business_id == business_id).first()
+    if not rc:
+        raise HTTPException(404, "Rate contract not found")
+    db.delete(rc); db.commit()
+    return {"success": True}
+
+
+def resolve_vendor_rate(db: Session, business_id: str, vendor_id: str, master_fg_id: str | None) -> float | None:
+    """Active vendor rate contract for the FG (design+colour) or item_code. Returns rate or None."""
+    now = datetime.now()
+    q = db.query(VendorRateContract).filter(
+        VendorRateContract.business_id == business_id,
+        VendorRateContract.vendor_id == vendor_id,
+        VendorRateContract.is_active == True,
+    )
+    if master_fg_id:
+        q = q.filter(VendorRateContract.master_fg_id == master_fg_id)
+    else:
+        return None
+    rows = q.all()
+    for rc in rows:
+        if rc.valid_from and rc.valid_from > now:
+            continue
+        if rc.valid_to and rc.valid_to < now:
+            continue
+        return float(rc.rate)
+    return None
