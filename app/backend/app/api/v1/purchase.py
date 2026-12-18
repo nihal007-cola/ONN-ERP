@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import List, Optional
 import math
 
@@ -75,13 +75,20 @@ def list_pos(db: Session = Depends(get_db), business_id: str = Depends(current_b
 
 
 class GRNLineIn(BaseModel):
+    model_config = {"populate_by_name": True}
     line_id: int
     received_qty: int
+    bin_location: Optional[str] = Field(default=None, alias="binLocation")
 
 
 class GRNCreateIn(BaseModel):
     po_id: int
     lines: List[GRNLineIn]
+    freight: float = 0
+    duty: float = 0
+    handling: float = 0
+    other_charges: float = 0
+    allocation_method: str = "QTY"  # QTY | VALUE
 
 
 @router.post("/grn")
@@ -97,17 +104,48 @@ def receive_grn(body: GRNCreateIn, db: Session = Depends(get_db), user: User = D
             continue
         line.received_qty += item.received_qty
         po.received_qty += item.received_qty
+        fg_row = db.query(MasterFG).filter(MasterFG.id == int(line.master_fg_id)).first() if line.master_fg_id else None
+        size_val = (getattr(fg_row, "size", None) or None) if fg_row else None
+        bin_loc = (getattr(item, "bin_location", None) or None)
         for _ in range(item.received_qty):
             bc, tok = generate_barcode_and_token(db, business_id)
             db.add(FGUnit(
                 barcode_id=bc, scan_token=tok, business_id=business_id,
                 store_id=None, master_fg_id=str(line.master_fg_id),
-                source="PURCHASE", status="IN_STOCK"
+                source="PURCHASE", status="IN_STOCK",
+                size=size_val, bin_location=bin_loc,
             ))
             minted += 1
 
     po.status = "RECEIVED" if po.received_qty >= po.total_qty else "PARTIAL"
     db.commit()
+
+    # Landed cost: record + allocate per line (QTY or VALUE)
+    total_landed = float(body.freight or 0) + float(body.duty or 0) + float(body.handling or 0) + float(body.other_charges or 0)
+    if total_landed > 0:
+        try:
+            from ...models.pos import LandedCost
+            # gather received lines
+            rl = []
+            for item in body.lines:
+                line = db.query(FGPurchaseLine).filter(FGPurchaseLine.id == item.line_id).first()
+                if line and item.received_qty > 0:
+                    rl.append((line, float(line.rate or 0) * item.received_qty, item.received_qty))
+            basis_total = sum(x[1] for x in rl) if (body.allocation_method or "").upper() == "VALUE" else sum(x[2] for x in rl)
+            allocated = []
+            for line, val, q in rl:
+                share = (val if (body.allocation_method or "").upper() == "VALUE" else q) / basis_total if basis_total else 0
+                alloc_amt = round(total_landed * share, 2)
+                allocated.append({"line_id": line.id, "master_fg_id": line.master_fg_id, "allocated": alloc_amt})
+            db.add(LandedCost(
+                business_id=business_id, po_id=po.id, grn_ref=po.erpnext_po or f"PO-{po.id}",
+                freight=body.freight, duty=body.duty, handling=body.handling, other_charges=body.other_charges,
+                allocation_method=body.allocation_method, total_landed=total_landed,
+                allocated_json=__import__("json").dumps(allocated),
+            ))
+            db.commit()
+        except Exception as le:
+            print("Landed cost record failed:", le)
 
     # ERPNext bridge (Purchase Receipt)
     try:
