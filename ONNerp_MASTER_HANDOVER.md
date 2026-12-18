@@ -901,3 +901,166 @@ The manufacturing workflow is **9 token stages**, not 10:
 - Only remaining manual item: **VF9.2 interactive browser UI click-through** (assets verified serving).
 - Open (not in Phase 1–9 plan, decision pending): Tally Bridge (`app/tally/`), `seed_dev.py`, ERPNext custom-image recipe under `app/ops/config/`.
 
+---
+
+## 24. LOCKED SCOPE — OMS: GINESYS-PARITY OMNICHANNEL ORDER MANAGEMENT (2026-12-19)
+
+### 24.0 The domain map (corrected mental model)
+**Two inbound sources feed ONE `fg_units` pool; three outbound tracks draw from it.**
+
+| Inbound (stock creation) | → pool | Outbound (stock leaves) |
+|---|---|---|
+| **Jobwork** — 9-stage make-to-order manufacturing (mints FG) | `fg_units` | **POS** — retail counter (walk-in, scan, bill) |
+| **Direct Purchase (FG)** — vendor PO → GRN (mints FG) | `fg_units` | **B2B Dispatch** — buyer PO → size-matrix → challan → invoice |
+| | `fg_units` | **OMS** — marketplace/website order → label/invoice → AWB → ship |
+
+- **OMS ≠ POS.** OMS raises its own **channel invoice**; POS bills the counter. They tie only via shared `fg_units` inventory + **BOPIS** (order online → pay at POS on pickup).
+- **One `fg_unit` = one sale** — whichever channel reserves/sells first wins; no double-sell.
+- *Jobwork note:* the 9-stage flow assumes RM is purchased (RM Purchase → GRN → Issue). A true **buyer-supplied-material jobwork** variant (no RM purchase, conversion-only) is a separate small variant — flagged, not in current scope.
+
+### 24.1 OMS = new Omnichannel domain in ONNerp
+Sits on top of existing `marketplace_orders` + `ship_requests` + `fg_units` + GST engine + `document_numbering` + ERPNext client. **Not in POS.** Reuses `labels.py` (reportlab + qrcode + code128), `inventory_reservations`, pick-list.
+
+### 24.2 Ginesys OMS parity target (what "all of it" means)
+| Capability | Ginesys does | ONNerp OMS target |
+|---|---|---|
+| Marketplace connectors | Amazon, Flipkart, Myntra, Ajio, Nykaa, Meesho, JioMart, Snapdeal, Paytm Mall, Tatacliq, Limeroad, Pepperfry, Shopclues + 60+ | Full Indian marketplace set + extensible adapter framework |
+| Webstore connectors | Shopify, Shopify Plus, Magento, WooCommerce, BigCommerce, OpenCart, Zencommerce | Full set (webhook/poller) |
+| Courier/aggregator | Shiprocket, Delhivery, Blue Dart, FedEx + 100+ carrier/3PL | Shiprocket aggregator first → direct Delhivery/Blue Dart/FedEx; extensible plug-in |
+| AWB / label / manifest | Marketplace-specific labels, manifests, AWB generation, pickup scheduling | Auto-AWB, marketplace-specific label layouts, manifest, pickup |
+| Order routing | Rule-based + AI: nearest warehouse/store/3PL; ship-from-store, click-and-collect, endless aisle, buffer stock | Rule-based routing + ship-from-store, BOPIS, endless aisle, buffer stock, split/backorder |
+| Inventory sync | Real-time bidirectional across marketplaces/webstores/POS/warehouses/stores; single ATP | Bidirectional sync, single ATP per SKU, reserved/in-transit/store-display |
+| Returns | Reverse logistics; marketplace returns → stock update/flag | Channel return capture → credit note → unit back to stock; RTO |
+| Payment reconciliation | Matches marketplace payouts/deductions/fees per transaction | Per-order settlement ledger + reconciliation report |
+| Scan & pack | Barcode-based scan & pack | Barcode-based pack verification |
+| Batch printing | Picking batches, packing, shipping; labels/manifests/AWB | Batch pick/pack + bulk label/manifest/packing-slip print (ZIP) |
+| ERP integration | Native Ginesys ERP/POS; SAP, Dynamics, Oracle, Salesforce, IBM Sterling | Native ONNerp ERP + ERPNext; extensible adapter interface (future SAP/Dynamics/etc.) |
+| Analytics | Order volumes, fill rates, channel performance, return trends, SLA breaches | Channel-wise sales, fill rate, return trends, SLA breach, unfulfilled ageing, label-print log |
+
+### 24.3 Courier + connector decisions (locked)
+- **Courier:** **auto-AWB via Shiprocket aggregator first** (one integration → many couriers), then direct Delhivery/Blue Dart/FedEx. **Manual AWB = fallback only, not the headline.** Extensible carrier plug-in (100+ target).
+- **Connector build order:** **Shopify → Flipkart → Amazon → Myntra → Ajio → Meesho → Nykaa → JioMart → …** (full Indian set over time; adapter framework so new channel = adapter, not rewrite).
+
+### 24.4 Phases (numbered — status legend: ⬜ not started · 🟡 in progress · ✅ done)
+
+**PHASE OMS-1 — ORDER POOL + STATUSES + INTAKE**
+- OMS-1.1 ⬜ Order states `NEW → CONFIRMED → ALLOCATED → PICKED → PACKED → SHIPPED → DELIVERED` (+ `CANCELLED`, `RETURNED`, `RTO`) — extend `marketplace_orders` / new OMS order table
+- OMS-1.2 ⬜ Manual order create (phone/WhatsApp/own-site) in the same pool
+- OMS-1.3 ⬜ Generic intake API (exists `/api/marketplace/orders` + bulk) — keep; dedup `(business_id, channel, external_order_id)`
+- OMS-1.4 ⬜ Order detail: channel, external order ID, buyer (name/phone/address/state/GSTIN), lines (SKU/design/colour/size/qty/price), channel charges
+- OMS-1.5 ⬜ OMS order list endpoint (filters channel/status/date, pagination)
+
+**PHASE OMS-2 — ORDER ROUTING (rule-based + later AI)**
+- OMS-2.1 ⬜ `oms_routing_rules` table (pincode/zone/channel/stock/cost priority)
+- OMS-2.2 ⬜ Route to nearest store/warehouse/3PL with stock
+- OMS-2.3 ⬜ Ship-from-store, click-and-collect (BOPIS), endless aisle, buffer stock
+- OMS-2.4 ⬜ Split shipments + backorders
+- OMS-2.5 ⬜ (later) AI-driven routing optimisation
+
+**PHASE OMS-3 — ALLOCATION & FULFILMENT**
+- OMS-3.1 ⬜ Reserve specific `fg_units` (barcodes) → `RESERVED` (reuse `inventory_reservations`)
+- OMS-3.2 ⬜ Pick list by bin → Pack → Manifest/handover (reuse pick-list)
+- OMS-3.3 ⬜ Scan & pack — barcode-based pack verification (reduce shipping errors)
+- OMS-3.4 ⬜ Allocate/pick/pack endpoints + status transitions
+
+**PHASE OMS-4 — ORDER-LEVEL DOCUMENTS (all bells & whistles)**
+- OMS-4.1 ⬜ **Order-level barcode/QR** (`{channel}:{external_order_id}` or ONNerp ref, configurable) — stored on order
+- OMS-4.2 ⬜ **Shipping label 4×6** — marketplace-specific layout, AWB barcode, buyer address, order ref, courier, pickup
+- OMS-4.3 ⬜ **Packing slip A4** — order barcode, channel, external order ID, buyer details, line items, ship-from store, GSTIN footer
+- OMS-4.4 ⬜ **Channel invoice (GST, A6/A4)** — full GST breakup, HSN, invoice no from numbering scheme, ERPNext Sales Invoice push
+- OMS-4.5 ⬜ **Manifest** — pickup handover document
+- OMS-4.6 ⬜ **Bulk print** — select many orders → labels/manifests/packing slips as ZIP
+- OMS-4.7 ⬜ Reuse `labels.py` stack (reportlab + qrcode + code128); new `oms_labels.py`
+- OMS-4.8 ⬜ Order label = immutable facts + platform/buyer/AWB (never mutable status)
+
+**PHASE OMS-5 — COURIER / AWB / PICKUP**
+- OMS-5.1 ⬜ `oms_couriers` table + courier config (Shiprocket first)
+- OMS-5.2 ⬜ **Auto-AWB generation** via Shiprocket aggregator (manual AWB = fallback)
+- OMS-5.3 ⬜ Direct Delhivery / Blue Dart / FedEx adapters (extensible carrier plug-in, 100+ target)
+- OMS-5.4 ⬜ Pickup scheduling + manifest
+- OMS-5.5 ⬜ Tracking push-back to channel
+- OMS-5.6 ⬜ New `api/v1/oms_couriers.py`
+
+**PHASE OMS-6 — MARKETPLACE + WEBSTORE CONNECTORS**
+- OMS-6.1 ⬜ `oms_connectors` table (channel, credentials, sync cursor, sync log)
+- OMS-6.2 ⬜ **Shopify** webhook receiver (HMAC-SHA256 verified) — first
+- OMS-6.3 ⬜ **Flipkart** Seller API connector (poll orders)
+- OMS-6.4 ⬜ **Amazon** SP-API connector (poll orders, LWA refresh token)
+- OMS-6.5 ⬜ Myntra, Ajio, Meesho, Nykaa, JioMart, Snapdeal, Paytm Mall, Tatacliq, Limeroad, Pepperfry, Shopclues
+- OMS-6.6 ⬜ Webstore set: Shopify Plus, Magento, WooCommerce, BigCommerce, OpenCart, Zencommerce
+- OMS-6.7 ⬜ Adapter framework — new channel = adapter, not rewrite
+- OMS-6.8 ⬜ New `api/v1/oms_connectors.py`; per-tenant credentials in Settings
+
+**PHASE OMS-7 — REAL-TIME INVENTORY SYNC**
+- OMS-7.1 ⬜ Single ATP (available-to-promise) per SKU across channels
+- OMS-7.2 ⬜ Bidirectional sync: marketplaces/webstores/POS/warehouses/stores
+- OMS-7.3 ⬜ Reserved / in-transit / store-display stock surfaced
+- OMS-7.4 ⬜ Push stock updates out; pull channel-side stock; reconcile
+- OMS-7.5 ⬜ Reuse/extend `wms_reconcile` unified inventory
+
+**PHASE OMS-8 — RETURNS / REVERSE LOGISTICS**
+- OMS-8.1 ⬜ Marketplace return capture → stock update / inspection flag → refund workflow
+- OMS-8.2 ⬜ RTO (return-to-origin) handling
+- OMS-8.3 ⬜ Reuse POS credit-note/return logic; `oms_returns` table
+
+**PHASE OMS-9 — PAYMENT RECONCILIATION**
+- OMS-9.1 ⬜ `oms_settlements` per-order settlement ledger
+- OMS-9.2 ⬜ Match marketplace payouts, deductions, fees to each transaction
+- OMS-9.3 ⬜ Reconciliation report
+
+**PHASE OMS-10 — ERP INTEGRATION**
+- OMS-10.1 ⬜ Native ONNerp ERP + ERPNext (Sales Invoice, Credit Note, stock) — reuse existing client
+- OMS-10.2 ⬜ Extensible connector/adapter interface (future SAP/Dynamics/Oracle/Salesforce/IBM Sterling — interface only, not built now)
+
+**PHASE OMS-11 — ANALYTICS / REPORTS**
+- OMS-11.1 ⬜ Order volumes, fill rate, channel performance, return trends
+- OMS-11.2 ⬜ SLA breach, unfulfilled ageing, label-print log
+- OMS-11.3 ⬜ Channel-wise sales report; OMS reports endpoints
+
+**PHASE OMS-12 — OMS UI (Omnichannel nav group)**
+- OMS-12.1 ⬜ **OMS Orders** — pool, filters (channel/status/date), per-row **Print Label / Packing Slip / Invoice / Manifest / Order QR**, bulk-select → Print ZIP
+- OMS-12.2 ⬜ **OMS Order detail** — buyer, lines, allocation, timeline, documents
+- OMS-12.3 ⬜ **OMS Routing** — rules config
+- OMS-12.4 ⬜ **OMS Connectors** — channel credentials + sync status/log
+- OMS-12.5 ⬜ **OMS Couriers** — courier config + AWB + pickup
+- OMS-12.6 ⬜ **OMS Returns**
+- OMS-12.7 ⬜ **OMS Reconciliation**
+- OMS-12.8 ⬜ **OMS Reports**
+- OMS-12.9 ⬜ Nav group `Omnichannel` in `index.html`; screens via `erp_features.js` (additive)
+
+**PHASE OMS-13 — OMS VERIFICATION**
+- OMS-13.1 ⬜ Programmatic/API verification (all OMS endpoints)
+- OMS-13.2 ⬜ Batched UI verification (OMS screens)
+- OMS-13.3 ⬜ End-to-end: marketplace order → allocate → pick/pack → label/packing slip/invoice → AWB → ship → tracking push → return
+- OMS-13.4 ⬜ Commit/push OMS phases
+
+### 24.5 Data model additions (planned)
+- `marketplace_orders`: `order_barcode`, `order_qr`, extended `status`, `channel_charges`, `awb`, `courier_name`
+- `ship_requests`: `awb`, `courier_name`, `label_printed_at`, `manifest_id`
+- New: `oms_routing_rules`, `oms_connectors`, `oms_couriers`, `oms_manifests`, `oms_returns`, `oms_settlements`
+- Reuse: `fg_units`, `inventory_reservations`, `labels.py`, `document_numbering`, `compute_bill_breakdown`, ERPNext client
+
+### 24.6 Backend modules (planned)
+- `api/v1/oms_labels.py` — order-level QR + shipping label + packing slip + channel invoice PDF/ZPL + bulk ZIP
+- `api/v1/oms_couriers.py` — courier config + auto-AWB + pickup + tracking push
+- `api/v1/oms_connectors.py` — marketplace/webstore connectors (webhook/poller)
+- `api/v1/oms_orders.py` (or extend `marketplace.py`) — order pool/status/routing/allocation
+- Extend `ship_from_store.py` — fulfilment hooks
+- New routers mounted in `main.py`
+
+### 24.7 Locked invariants
+- **OMS ≠ POS** — OMS raises its own channel invoice; POS bills counter. Tied only via shared `fg_units` + BOPIS.
+- **One `fg_unit` = one sale** — first channel to reserve/sell wins; no double-sell.
+- **Order label = immutable facts + platform/buyer/AWB** (never mutable status).
+- **GST intra/inter + invoice numbering via scheme + ERPNext Sales Invoice push** — same engine as POS.
+- **Auto-AWB (Shiprocket aggregator) is the parity path; manual AWB = fallback.**
+- **Extensible connector/courier adapter framework** — new channel/courier = adapter, not rewrite.
+
+### 24.8 Build order (when OMS is picked up)
+1. OMS-1 order pool + OMS-2 routing + OMS-3 allocation/fulfilment
+2. OMS-4 order-level barcode/QR + shipping label + packing slip + channel invoice + bulk print (**the gap flagged**)
+3. OMS-5 Shiprocket auto-AWB + tracking push-back
+4. OMS-6 connectors: Shopify → Flipkart → Amazon → full Indian set
+5. OMS-7 inventory sync · OMS-8 returns · OMS-9 reconciliation · OMS-10 ERP integration · OMS-11 analytics
+6. OMS-12 UI · OMS-13 verification
+
