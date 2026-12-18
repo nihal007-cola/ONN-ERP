@@ -780,6 +780,12 @@ def pos_return(body: ReturnIn, db: Session = Depends(get_db), user: User = Depen
     rev_igst = float(orig_line.igst_amount or 0) if orig_line else 0.0
     rev_disc = float(orig_line.discount_amount or 0) if orig_line else 0.0
     rev_total = float(orig_line.line_total or 0) if orig_line else 0.0
+    # allocate the original order's round_off proportionally to this line so
+    # credit note / exchange compares tax-inclusive totals apples-to-apples
+    if orig_line and orig_order and float(orig_order.round_off or 0) != 0:
+        _sum_lines = float(sum(float(l.line_total or 0) for l in db.query(POSOrderLine).filter(POSOrderLine.pos_order_id == orig_order.id).all()))
+        if _sum_lines > 0:
+            rev_total = round(rev_total + float(orig_order.round_off or 0) * (float(orig_line.line_total or 0) / _sum_lines), 2)
     hsn = orig_line.hsn_code if orig_line else None
     tax_rate = float(orig_line.tax_rate or 0) if orig_line else 0.0
     fg_code = orig_line.fg_code if orig_line else None
@@ -867,6 +873,260 @@ def pos_return(body: ReturnIn, db: Session = Depends(get_db), user: User = Depen
         "refund_igst": rev_igst, "refund_total": rev_total,
         "erpnext_credit_note": erp_cn,
         "original_invoice": orig_order.invoice_number if orig_order else None,
+    }
+
+
+# ---------- POS Exchange (PO4.8) ----------
+class ExchangeIn(BaseModel):
+    store_id: str
+    session_id: Optional[int] = None
+    original_barcode: str
+    new_barcode: str
+    refund_method: str = "CASH"
+    refund_ref: Optional[str] = None
+    tenders: Optional[List[TenderIn]] = None  # tenders for the extra payable (net > 0)
+    customer_name: Optional[str] = None
+    customer_phone: Optional[str] = None
+    customer_gstin: Optional[str] = None
+    customer_state: Optional[str] = None
+
+@router.post("/pos/exchange")
+def pos_exchange(body: ExchangeIn, db: Session = Depends(get_db), user: User = Depends(get_current_user), business_id: str = Depends(current_business_id)):
+    """Exchange: return original SOLD unit (credit note) + sell new IN_STOCK unit (invoice).
+    Settlement = new_grand_total - original_line_total: extra payable / refund / even."""
+    import asyncio, json as _json
+    from ...erpnext.client import erpnext_client
+    from ...core.gst import compute_bill_breakdown, fetch_erpnext_item_price_sync, DEFAULT_STATE
+
+    # ---- validate original ----
+    orig_unit = db.query(FGUnit).filter(
+        FGUnit.barcode_id == body.original_barcode, FGUnit.business_id == business_id, FGUnit.status == "SOLD",
+    ).first()
+    if not orig_unit:
+        raise HTTPException(400, "Original barcode is not a SOLD unit")
+    orig_line = (db.query(POSOrderLine)
+                   .join(POSOrder, POSOrder.id == POSOrderLine.pos_order_id)
+                   .filter(POSOrderLine.barcode == body.original_barcode,
+                           POSOrder.business_id == business_id,
+                           POSOrder.status == "PAID")
+                   .order_by(POSOrder.id.desc()).first())
+    orig_order = db.query(POSOrder).filter(POSOrder.id == orig_line.pos_order_id).first() if orig_line else None
+
+    # ---- validate new unit ----
+    new_unit = db.query(FGUnit).filter(
+        FGUnit.barcode_id == body.new_barcode, FGUnit.business_id == business_id,
+        FGUnit.status == "IN_STOCK", FGUnit.store_id == body.store_id,
+    ).first()
+    if not new_unit:
+        raise HTTPException(400, f"New unit {body.new_barcode} not IN_STOCK at store {body.store_id}")
+    if body.new_barcode == body.original_barcode:
+        raise HTTPException(400, "Cannot exchange a unit with itself")
+    new_fg = db.query(MasterFG).filter(MasterFG.id == int(new_unit.master_fg_id)).first() if new_unit.master_fg_id else None
+
+    st_row = db.query(Store).filter(Store.id == body.store_id).first()
+    store_state = (getattr(st_row, "state", None) if st_row else None) or DEFAULT_STATE
+
+    # ---- return leg amounts ----
+    rev_taxable = float(orig_line.line_taxable or 0) if orig_line else 0.0
+    rev_cgst = float(orig_line.cgst_amount or 0) if orig_line else 0.0
+    rev_sgst = float(orig_line.sgst_amount or 0) if orig_line else 0.0
+    rev_igst = float(orig_line.igst_amount or 0) if orig_line else 0.0
+    rev_disc = float(orig_line.discount_amount or 0) if orig_line else 0.0
+    rev_total = float(orig_line.line_total or 0) if orig_line else 0.0
+    # allocate the original order's round_off proportionally to this line so
+    # credit note / exchange compares tax-inclusive totals apples-to-apples
+    if orig_line and orig_order and float(orig_order.round_off or 0) != 0:
+        _sum_lines = float(sum(float(l.line_total or 0) for l in db.query(POSOrderLine).filter(POSOrderLine.pos_order_id == orig_order.id).all()))
+        if _sum_lines > 0:
+            rev_total = round(rev_total + float(orig_order.round_off or 0) * (float(orig_line.line_total or 0) / _sum_lines), 2)
+    hsn_orig = orig_line.hsn_code if orig_line else None
+    tax_rate_orig = float(orig_line.tax_rate or 0) if orig_line else 0.0
+    fg_code_orig = orig_line.fg_code if orig_line else None
+
+    # ---- new leg price + breakdown ----
+    unit_price = 0.0
+    if new_fg:
+        try:
+            from .pricing import resolve_rate_for_unit
+            r = resolve_rate_for_unit(db, business_id, new_fg.id, store_id=body.store_id, price_type="RSP")
+            if r is not None:
+                unit_price = float(r)
+        except Exception:
+            pass
+        if not unit_price and new_fg.fg_code:
+            unit_price = float(fetch_erpnext_item_price_sync(new_fg.fg_code) or 0)
+    new_payload_line = {
+        "barcode_id": body.new_barcode,
+        "fg_code": new_fg.fg_code if new_fg else "",
+        "design_name": new_fg.design_name if new_fg else "",
+        "color": new_fg.color if new_fg else "",
+        "size": (getattr(new_fg, "size", None) or "FREE") if new_fg else "FREE",
+        "unit_price": unit_price, "qty": 1,
+    }
+    b_new = compute_bill_breakdown(
+        [new_payload_line], store_state=store_state,
+        customer_state=body.customer_state or (orig_order.customer_state if orig_order else None),
+        customer_gstin=body.customer_gstin or (orig_order.customer_gstin if orig_order else None),
+    )
+    new_grand = float(b_new["grand_total"])
+    net = round(new_grand - rev_total, 2)
+
+    # ---- settlement validation ----
+    tenders_list = []
+    if net > 0:
+        if body.tenders:
+            tenders_list = [{"method": t.method, "amount": float(t.amount), "ref": t.ref} for t in body.tenders]
+        else:
+            tenders_list = [{"method": body.refund_method or "CASH", "amount": net, "ref": body.refund_ref}]
+        tsum = sum(t["amount"] for t in tenders_list)
+        if abs(tsum - net) > 0.01:
+            raise HTTPException(400, f"Tenders sum {tsum} != extra payable {net}")
+        direction = "PAID_EXTRA"
+    elif net < 0:
+        direction = "REFUND"
+        tenders_list = [{"method": body.refund_method or "CASH", "amount": -net, "ref": body.refund_ref}]
+    else:
+        direction = "EVEN"
+        tenders_list = []
+
+    # ---- return leg: credit note order ----
+    cn_no = _next_credit_note_number(db, business_id, body.store_id)
+    ref_order = POSOrder(
+        business_id=business_id, store_id=body.store_id, cashier_id=user.id,
+        total_amount=-rev_taxable, paid_amount=-rev_total,
+        payment_method=body.refund_method or "EXCHANGE", status="REFUNDED",
+        invoice_number=cn_no, channel=(orig_order.channel if orig_order else "STORE"),
+        customer_name=(body.customer_name or (orig_order.customer_name if orig_order else None)),
+        customer_phone=(body.customer_phone or (orig_order.customer_phone if orig_order else None)),
+        customer_gstin=(body.customer_gstin or (orig_order.customer_gstin if orig_order else None)),
+        customer_state=(body.customer_state or (orig_order.customer_state if orig_order else None)),
+        taxable_value=-rev_taxable, discount_total=-rev_disc,
+        cgst_total=-rev_cgst, sgst_total=-rev_sgst, igst_total=-rev_igst,
+        round_off=0, grand_total=-rev_total,
+        tenders_json=_json.dumps([{"method": body.refund_method or "CASH", "amount": -rev_total, "ref": body.refund_ref}]),
+    )
+    db.add(ref_order); db.flush()
+    db.add(POSOrderLine(
+        pos_order_id=ref_order.id, barcode=body.original_barcode,
+        master_fg_id=orig_unit.master_fg_id, unit_price=-(orig_line.unit_price if orig_line else 0),
+        qty=1, hsn_code=hsn_orig, tax_rate=tax_rate_orig,
+        cgst_amount=-rev_cgst, sgst_amount=-rev_sgst, igst_amount=-rev_igst,
+        discount_pct=-(float(orig_line.discount_pct or 0) if orig_line else 0),
+        discount_amount=-rev_disc, line_taxable=-rev_taxable, line_total=-rev_total,
+        fg_code=fg_code_orig,
+        design_name=(orig_line.design_name if orig_line else None),
+        color=(orig_line.color if orig_line else None),
+        size=(orig_line.size if orig_line else None),
+    ))
+    # original unit back in stock at this store
+    orig_unit.status = "IN_STOCK"
+    orig_unit.store_id = body.store_id
+
+    # ---- new sale leg ----
+    inv_no = _next_invoice_number(db, business_id, body.store_id)
+    pay_method = tenders_list[0]["method"] if len(tenders_list) == 1 else ("SPLIT" if tenders_list else "EXCHANGE")
+    new_order = POSOrder(
+        business_id=business_id, store_id=body.store_id, session_id=body.session_id,
+        cashier_id=user.id, total_amount=b_new["taxable_value"], paid_amount=new_grand,
+        payment_method=pay_method, status="PAID", invoice_number=inv_no, channel="STORE",
+        customer_name=(body.customer_name or (orig_order.customer_name if orig_order else None)),
+        customer_phone=(body.customer_phone or (orig_order.customer_phone if orig_order else None)),
+        customer_gstin=(body.customer_gstin or (orig_order.customer_gstin if orig_order else None)),
+        customer_state=(body.customer_state or (orig_order.customer_state if orig_order else None)) or store_state,
+        taxable_value=b_new["taxable_value"], discount_total=b_new["discount_total"],
+        cgst_total=b_new["cgst_total"], sgst_total=b_new["sgst_total"], igst_total=b_new["igst_total"],
+        round_off=b_new["round_off"], grand_total=new_grand,
+        tenders_json=_json.dumps(tenders_list),
+    )
+    db.add(new_order); db.flush()
+    new_bl = b_new["lines"][0]
+    db.add(POSOrderLine(
+        pos_order_id=new_order.id, barcode=body.new_barcode,
+        master_fg_id=new_unit.master_fg_id, unit_price=new_bl["unit_price"], qty=1,
+        hsn_code=new_bl["hsn_code"], tax_rate=new_bl["tax_rate"],
+        cgst_amount=new_bl["cgst_amount"], sgst_amount=new_bl["sgst_amount"], igst_amount=new_bl["igst_amount"],
+        discount_pct=new_bl["discount_pct"], discount_amount=new_bl["discount_amount"],
+        line_taxable=new_bl["line_taxable"], line_total=new_bl["line_total"],
+        fg_code=new_bl["fg_code"], design_name=new_bl["design_name"], color=new_bl["color"], size=new_bl["size"],
+    ))
+    new_unit.status = "SOLD"
+    db.commit(); db.refresh(ref_order); db.refresh(new_order)
+
+    # ---- ERPNext pushes (best-effort) ----
+    erp_cn = None
+    try:
+        if orig_order and orig_order.erpnext_invoice:
+            slab = "12%" if tax_rate_orig >= 12 else "5%"
+            intra = (rev_igst == 0)
+            tmpl = f"GST {slab} {'WB' if intra else 'IGST'} - ONNA"
+            wh = (st_row.erpnext_warehouse if st_row and st_row.erpnext_warehouse else None) or "Stores - ONNA"
+            cn_payload = {
+                "customer": (orig_order.customer_name or "Walk-in Customer"),
+                "company": "ONN Apparel", "posting_date": "2026-12-16",
+                "is_return": 1, "return_against": orig_order.erpnext_invoice,
+                "selling_price_list": "Standard Selling", "price_list_currency": "INR", "plc_conversion_rate": 1,
+                "currency": "INR", "conversion_rate": 1, "update_stock": 1,
+                "items": [{
+                    "item_code": fg_code_orig or "FG-TEST-001", "qty": -1,
+                    "price_list_rate": float(orig_line.unit_price) if orig_line else 0,
+                    "rate": float(orig_line.line_taxable) if orig_line else 0,
+                    "discount_percentage": float(orig_line.discount_pct or 0) if orig_line else 0,
+                    "warehouse": wh, "gst_hsn_code": hsn_orig or "61091000", "item_tax_template": tmpl,
+                }],
+            }
+            cn = asyncio.run(erpnext_client.create_doc("Sales Invoice", cn_payload))
+            try:
+                asyncio.run(erpnext_client.submit_doc("Sales Invoice", cn.get("name")))
+            except Exception as se:
+                print("Exchange Credit Note submit failed:", str(se)[:200])
+            erp_cn = cn.get("name")
+            ref_order.erpnext_credit_note = erp_cn
+            db.commit()
+    except Exception as e:
+        print("Exchange ERPNext Credit Note push failed:", str(e)[:300])
+
+    erp_inv = None
+    try:
+        intra2 = not b_new["is_interstate"]
+        rate2 = new_bl["tax_rate"]
+        slab2 = "12%" if rate2 >= 12 else "5%"
+        tmpl2 = f"GST {slab2} {'WB' if intra2 else 'IGST'} - ONNA"
+        wh2 = (st_row.erpnext_warehouse if st_row and st_row.erpnext_warehouse else None) or "Stores - ONNA"
+        inv_payload = {
+            "customer": (body.customer_name or (orig_order.customer_name if orig_order else None) or "Walk-in Customer"),
+            "company": "ONN Apparel", "posting_date": "2026-12-16",
+            "selling_price_list": "Standard Selling", "price_list_currency": "INR", "plc_conversion_rate": 1,
+            "currency": "INR", "conversion_rate": 1, "update_stock": 1,
+            "items": [{
+                "item_code": new_bl["fg_code"] or "FG-TEST-001", "qty": 1,
+                "price_list_rate": new_bl["unit_price"], "rate": new_bl["line_taxable"],
+                "warehouse": wh2, "gst_hsn_code": new_bl["hsn_code"] or "61091000", "item_tax_template": tmpl2,
+            }],
+        }
+        inv = asyncio.run(erpnext_client.create_doc("Sales Invoice", inv_payload))
+        try:
+            asyncio.run(erpnext_client.submit_doc("Sales Invoice", inv.get("name")))
+        except Exception as se:
+            print("Exchange Sales Invoice submit failed:", str(se)[:200])
+        erp_inv = inv.get("name")
+        new_order.erpnext_invoice = erp_inv
+        db.commit()
+    except Exception as e:
+        print("Exchange ERPNext Sales Invoice push failed:", str(e)[:300])
+
+    return {
+        "success": True,
+        "direction": direction,
+        "difference": abs(net),
+        "credit_note_number": cn_no,
+        "credit_note_order_id": ref_order.id,
+        "erpnext_credit_note": erp_cn,
+        "new_invoice_number": inv_no,
+        "new_order_id": new_order.id,
+        "erpnext_invoice": erp_inv,
+        "returned": {"barcode": body.original_barcode, "new_status": orig_unit.status, "refund_total": rev_total},
+        "sold": {"barcode": body.new_barcode, "status": new_unit.status, "new_grand_total": new_grand},
+        "tenders": tenders_list,
     }
 
 
