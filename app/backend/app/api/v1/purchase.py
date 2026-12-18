@@ -40,7 +40,11 @@ def create_po(body: POCreateIn, db: Session = Depends(get_db), business_id: str 
     vendor = db.query(MasterData).filter(MasterData.id == body.vendor_id, MasterData.business_id == business_id).first()
     if not vendor:
         raise HTTPException(404, "Vendor not found")
-    po_no = body.po_number or f"FGPO-{db.query(FGPurchaseOrder).filter(FGPurchaseOrder.business_id == business_id).count() + 1:04d}"
+    if body.po_number:
+        po_no = body.po_number
+    else:
+        from ...core.docnum import next_doc_number
+        po_no = next_doc_number(db, business_id, "PO")
     total = sum(l.qty for l in body.lines)
     po = FGPurchaseOrder(business_id=business_id, po_number=po_no, vendor_id=vendor.id, status="OPEN", total_qty=total, received_qty=0)
     db.add(po); db.flush()

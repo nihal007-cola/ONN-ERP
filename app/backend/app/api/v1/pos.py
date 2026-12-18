@@ -225,23 +225,9 @@ def session_close(body: SessionCloseIn, db: Session = Depends(get_db), business_
 
 # ---------- Invoice numbering ----------
 def _next_invoice_number(db: Session, business_id: str, store_id: str) -> str:
-    """Generate {store_id}/{YYYY-YY}/{seq:04d} sequential per store per Indian FY (Apr-Mar)."""
-    from datetime import datetime
-    now = datetime.now()
-    fy_start_year = now.year if now.month >= 4 else now.year - 1
-    fy_label = f"{fy_start_year}-{str(fy_start_year + 1)[-2:]}"
-    prefix = f"{store_id}/{fy_label}/"
-    last = (db.query(POSOrder)
-              .filter(POSOrder.business_id == business_id,
-                      POSOrder.invoice_number.like(prefix + "%"))
-              .order_by(POSOrder.id.desc()).first())
-    seq = 1
-    if last and last.invoice_number:
-        try:
-            seq = int(last.invoice_number.rsplit("/", 1)[-1]) + 1
-        except Exception:
-            seq = 1
-    return f"{prefix}{seq:04d}"
+    """Invoice number from the Document Numbering Scheme (Ginesys-style, supplier series)."""
+    from ...core.docnum import next_doc_number
+    return next_doc_number(db, business_id, "INVOICE", site_id=store_id)
 
 # ---------- POS Quote (live GST/discount breakdown) ----------
 class QuoteLineIn(BaseModel):
@@ -666,22 +652,9 @@ class ReturnIn(BaseModel):
     refund_ref: Optional[str] = None
 
 def _next_credit_note_number(db: Session, business_id: str, store_id: str) -> str:
-    from datetime import datetime
-    now = datetime.now()
-    fy_start_year = now.year if now.month >= 4 else now.year - 1
-    fy_label = f"{fy_start_year}-{str(fy_start_year + 1)[-2:]}"
-    prefix = f"{store_id}/{fy_label}/CN-"
-    last = (db.query(POSOrder)
-              .filter(POSOrder.business_id == business_id,
-                      POSOrder.invoice_number.like(prefix + "%"))
-              .order_by(POSOrder.id.desc()).first())
-    seq = 1
-    if last and last.invoice_number:
-        try:
-            seq = int(last.invoice_number.rsplit("CN-", 1)[-1]) + 1
-        except Exception:
-            seq = 1
-    return f"{prefix}{seq:04d}"
+    """Credit note number from the Document Numbering Scheme (CN doc_type)."""
+    from ...core.docnum import next_doc_number
+    return next_doc_number(db, business_id, "CN", site_id=store_id)
 
 @router.post("/pos/return")
 def pos_return(body: ReturnIn, db: Session = Depends(get_db), user: User = Depends(get_current_user), business_id: str = Depends(current_business_id)):
