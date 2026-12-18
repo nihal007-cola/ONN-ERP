@@ -31,6 +31,27 @@ class POSSession(Base):
     cash_difference_reason = Column(Text, nullable=True)
 
 
+class POSHeldBill(Base):
+    __tablename__ = "pos_held_bills"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), index=True, nullable=False)
+    store_id = Column(String(50), ForeignKey("stores.id"), nullable=False)
+    session_id = Column(Integer, ForeignKey("pos_sessions.id"), nullable=True)
+    cashier_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    label = Column(String(120), nullable=True)  # optional name/tag for the held bill
+    customer_name = Column(String(200), nullable=True)
+    customer_phone = Column(String(30), nullable=True)
+    customer_gstin = Column(String(50), nullable=True)
+    customer_state = Column(String(50), nullable=True)
+    lines_json = Column(Text, nullable=False)  # JSON array of cart lines
+    bill_discount = Column(Numeric(10, 2), default=0)
+    bill_discount_type = Column(String(10), default="AMOUNT")
+    coupon_code = Column(String(50), nullable=True)
+    status = Column(String(20), default="HOLD")  # HOLD | RESUMED | CANCELLED
+    created_at = Column(DateTime, server_default=func.now())
+    resumed_at = Column(DateTime, nullable=True)
+
+
 class POSCashDenomination(Base):
     __tablename__ = "pos_cash_denominations"
     id = Column(Integer, primary_key=True, autoincrement=True)
