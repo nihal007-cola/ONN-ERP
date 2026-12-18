@@ -31,6 +31,39 @@ class POSSession(Base):
     cash_difference_reason = Column(Text, nullable=True)
 
 
+class MarketplaceOrder(Base):
+    __tablename__ = "marketplace_orders"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), index=True, nullable=False)
+    channel = Column(String(20), nullable=False)  # AMAZON | FLIPKART | MYNTRA | SHOPIFY | OTHER
+    external_order_id = Column(String(120), nullable=False, index=True)
+    external_order_date = Column(DateTime, nullable=True)
+    buyer_name = Column(String(200), nullable=True)
+    buyer_phone = Column(String(30), nullable=True)
+    buyer_email = Column(String(200), nullable=True)
+    shipping_address = Column(Text, nullable=True)
+    buyer_state = Column(String(50), nullable=True)
+    buyer_gstin = Column(String(50), nullable=True)
+    total_amount = Column(Numeric(12, 2), default=0)
+    status = Column(String(20), default="NEW")  # NEW | PROCESSING | FULFILLED | CANCELLED
+    raw_payload = Column(Text, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    processed_at = Column(DateTime, nullable=True)
+
+
+class MarketplaceOrderLine(Base):
+    __tablename__ = "marketplace_order_lines"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    order_id = Column(Integer, ForeignKey("marketplace_orders.id"), nullable=False, index=True)
+    sku = Column(String(100), nullable=True)       # fg_code
+    design_name = Column(String(200), nullable=True)
+    color = Column(String(50), nullable=True)
+    size = Column(String(20), nullable=True)
+    qty = Column(Integer, default=1)
+    unit_price = Column(Numeric(10, 2), default=0)
+    line_total = Column(Numeric(12, 2), default=0)
+
+
 class ShipRequest(Base):
     __tablename__ = "ship_requests"
     id = Column(Integer, primary_key=True, autoincrement=True)
