@@ -140,6 +140,27 @@ class POSPromotion(Base):
     used_count = Column(Integer, default=0)
 
 
+class POSDiscountApproval(Base):
+    __tablename__ = "pos_discount_approvals"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), index=True, nullable=False)
+    store_id = Column(String(50), ForeignKey("stores.id"), nullable=False)
+    requested_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    approver_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    barcode = Column(String(64), nullable=True)  # NULL = bill-level discount
+    discount_type = Column(String(20), default="PCT")  # PCT | AMOUNT
+    discount_value = Column(Numeric(10, 2), default=0)
+    cart_hash = Column(String(64), nullable=False)
+    reason = Column(String(200), nullable=True)
+    status = Column(String(20), default="PENDING")  # PENDING | APPROVED | REJECTED | USED | EXPIRED
+    otp_hash = Column(String(255), nullable=False)
+    attempts = Column(Integer, default=0)
+    expires_at = Column(DateTime, nullable=False)
+    approved_at = Column(DateTime, nullable=True)
+    used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+
 class POSGiftVoucher(Base):
     __tablename__ = "pos_gift_vouchers"
     id = Column(Integer, primary_key=True, autoincrement=True)

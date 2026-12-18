@@ -353,6 +353,7 @@ class SaleIn(BaseModel):
     tenders: Optional[List[TenderIn]] = None
     channel: str = "STORE"
     coupon_code: Optional[str] = None
+    discount_request_id: Optional[int] = None
 
 @router.post("/pos/sale")
 def pos_sale(body: SaleIn, db: Session = Depends(get_db), user: User = Depends(get_current_user), business_id: str = Depends(current_business_id)):
@@ -431,6 +432,39 @@ def pos_sale(body: SaleIn, db: Session = Depends(get_db), user: User = Depends(g
         promos_applied = ev["applied"]
     except Exception as e:
         print("promo apply error:", e)
+
+    # PO4.3 — consume approved OTP discount (manual discount with manager approval)
+    approved_discount = None
+    if body.discount_request_id:
+        try:
+            from .discount_approval import consume_approved_discount
+            _cart_for_hash = [{"barcode": l.get("barcode_id"), "qty": l.get("qty") or 1} for l in lines_payload]
+            _row = consume_approved_discount(db, business_id, body.discount_request_id, _cart_for_hash)
+            _dtype = (_row.discount_type or "PCT").upper()
+            _dval = float(_row.discount_value or 0)
+            if _row.barcode:
+                # line-level: find the line and apply
+                for l in lines_payload:
+                    if l.get("barcode_id") == _row.barcode:
+                        if _dtype == "PCT":
+                            l["discount_pct"] = float(l.get("discount_pct") or 0) + _dval
+                        else:
+                            l["discount_amount"] = float(l.get("discount_amount") or 0) + _dval
+                        break
+            else:
+                # bill-level
+                if _dtype == "PCT":
+                    # convert pct of subtotal to AMOUNT bill discount
+                    _sub = sum((float(l.get("unit_price") or 0) * int(l.get("qty") or 1)) for l in lines_payload)
+                    bill_discount = float(bill_discount or 0) + round(_sub * _dval / 100.0, 2)
+                else:
+                    bill_discount = float(bill_discount or 0) + _dval
+                bill_discount_type = "AMOUNT"
+            approved_discount = {"id": _row.id, "discount_type": _dtype, "discount_value": _dval, "barcode": _row.barcode}
+        except HTTPException:
+            raise
+        except Exception as _e:
+            print("discount approval consume error:", _e)
 
     b = compute_bill_breakdown(
         lines_payload,
