@@ -187,3 +187,62 @@ def resolve_rate(master_fg_id: int, price_type: str = "RSP", store_id: Optional[
         if item and item.rate is not None and float(item.rate) > 0:
             return {"master_fg_id": master_fg_id, "rate": float(item.rate), "source": "price_list", "price_type": pl.price_type}
     return {"master_fg_id": master_fg_id, "rate": None, "source": "none", "price_type": price_type}
+
+# ---------- store price overrides (list / delete) ----------
+@router.get("/pricing/store-overrides")
+def list_store_overrides(store_id: Optional[str] = None, db: Session = Depends(get_db),
+                         business_id: str = Depends(current_business_id)):
+    q = db.query(StorePriceOverride).filter(StorePriceOverride.business_id == business_id)
+    if store_id:
+        q = q.filter(StorePriceOverride.store_id == store_id)
+    rows = q.all()
+    fg_ids = [r.master_fg_id for r in rows]
+    fgs = {}
+    if fg_ids:
+        for fg in db.query(MasterFG).filter(MasterFG.id.in_(fg_ids)).all():
+            fgs[fg.id] = fg
+    return [{
+        "id": r.id, "store_id": r.store_id, "master_fg_id": r.master_fg_id,
+        "design_name": fgs.get(r.master_fg_id).design_name if fgs.get(r.master_fg_id) else "",
+        "color": fgs.get(r.master_fg_id).color if fgs.get(r.master_fg_id) else "",
+        "rate": float(r.rate),
+    } for r in rows]
+
+
+@router.delete("/pricing/store-overrides/{override_id}")
+def delete_store_override(override_id: int, db: Session = Depends(get_db),
+                          business_id: str = Depends(current_business_id)):
+    spo = db.query(StorePriceOverride).filter(StorePriceOverride.id == override_id,
+                                              StorePriceOverride.business_id == business_id).first()
+    if not spo:
+        raise HTTPException(404, "Store override not found")
+    db.delete(spo); db.commit()
+    return {"success": True}
+
+
+# ---------- resolver helper (store override -> price list item) ----------
+def resolve_rate_for_unit(db: Session, business_id: str, master_fg_id: int | None,
+                          store_id: str | None = None, price_type: str = "RSP") -> float | None:
+    """Return effective rate: store override -> price list item -> None."""
+    if not master_fg_id:
+        return None
+    try:
+        mfid = int(master_fg_id)
+    except (TypeError, ValueError):
+        return None
+    if store_id:
+        spo = db.query(StorePriceOverride).filter(
+            StorePriceOverride.store_id == store_id,
+            StorePriceOverride.master_fg_id == mfid,
+        ).first()
+        if spo and spo.rate is not None and float(spo.rate) > 0:
+            return float(spo.rate)
+    pl = db.query(PriceList).filter(PriceList.business_id == business_id,
+                                    PriceList.price_type == price_type.upper(),
+                                    PriceList.is_active == True).first()
+    if pl:
+        item = db.query(PriceListItem).filter(PriceListItem.price_list_id == pl.id,
+                                              PriceListItem.master_fg_id == mfid).first()
+        if item and item.rate is not None and float(item.rate) > 0:
+            return float(item.rate)
+    return None

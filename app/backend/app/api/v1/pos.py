@@ -270,9 +270,17 @@ def pos_quote(body: QuoteIn, db: Session = Depends(get_db), business_id: str = D
             raise HTTPException(404, f"Unit {l.barcode} not found")
         fg = db.query(MasterFG).filter(MasterFG.id == int(u.master_fg_id)).first() if u.master_fg_id else None
         unit_price = l.unit_price if l.unit_price is not None else 0.0
-        if l.unit_price is None and fg and fg.fg_code:
-            from ...core.gst import fetch_erpnext_item_price_sync
-            unit_price = fetch_erpnext_item_price_sync(fg.fg_code)
+        if l.unit_price is None and fg:
+            try:
+                from .pricing import resolve_rate_for_unit
+                r = resolve_rate_for_unit(db, business_id, fg.id, store_id=body.store_id, price_type="RSP")
+                if r is not None:
+                    unit_price = r
+            except Exception:
+                pass
+            if not unit_price and fg.fg_code:
+                from ...core.gst import fetch_erpnext_item_price_sync
+                unit_price = fetch_erpnext_item_price_sync(fg.fg_code)
         lines_payload.append({
             "barcode_id": l.barcode,
             "fg_code": fg.fg_code if fg else "",
@@ -378,8 +386,16 @@ def pos_sale(body: SaleIn, db: Session = Depends(get_db), user: User = Depends(g
             raise HTTPException(400, f"Unit {l.barcode} not available in stock")
         fg = db.query(MasterFG).filter(MasterFG.id == int(u.master_fg_id)).first() if u.master_fg_id else None
         unit_price = l.unit_price
-        if unit_price is None and fg and fg.fg_code:
-            unit_price = fetch_erpnext_item_price_sync(fg.fg_code)
+        if unit_price is None and fg:
+            try:
+                from .pricing import resolve_rate_for_unit
+                r = resolve_rate_for_unit(db, business_id, fg.id, store_id=body.store_id, price_type="RSP")
+                if r is not None:
+                    unit_price = r
+            except Exception:
+                pass
+            if unit_price is None and fg.fg_code:
+                unit_price = fetch_erpnext_item_price_sync(fg.fg_code)
         unit_price = float(unit_price or 0)
         units_map[l.barcode] = (u, fg)
         lines_payload.append({
@@ -595,7 +611,17 @@ def lookup_unit(code: str, db: Session = Depends(get_db), business_id: str = Dep
     fg_code = fg.fg_code if fg else ""
     # real selling price from ERPNext Item Price (Standard Selling); fallback 0
     from ...core.gst import fetch_erpnext_item_price_sync, fetch_erpnext_hsn, apparel_tax_rate
-    price = fetch_erpnext_item_price_sync(fg_code) if fg_code else 0.0
+    price = 0.0
+    try:
+        from .pricing import resolve_rate_for_unit
+        mfid = int(unit.master_fg_id) if unit.master_fg_id else None
+        r = resolve_rate_for_unit(db, business_id, mfid, store_id=unit.store_id, price_type="RSP")
+        if r is not None:
+            price = r
+    except Exception:
+        pass
+    if not price and fg_code:
+        price = fetch_erpnext_item_price_sync(fg_code)
     try:
         import asyncio
         hsn = asyncio.run(fetch_erpnext_hsn(fg_code)) if fg_code else "61091000"
