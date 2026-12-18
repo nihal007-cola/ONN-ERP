@@ -840,3 +840,37 @@ Status legend: ⬜ not started · 🟡 in progress · ✅ done. **Session change
 ### 21.5 Next step
 Batched UI phase — start with POS UI (`pos.html` + `pos.js`) for PO4.10, then main ERP UI screens; then Phase 9 verification.
 
+---
+
+## 22. SESSION CHECKPOINT — 2026-12-18 (Part 2) — BATCHED UI PHASE COMPLETE
+
+### 22.1 What landed (UI, additive — no deletions)
+**POS UI** (`app/frontend/js/pos_features.js`, loaded by `pos.html` after `pos.js?v=10`):
+- Injects a feature toolbar + modals: Manual Discount (OTP), Layaways, Petty Expense, Gift Vouchers, Exchange, Held Bills, Orders (list/void), X/Z Report, BOPIS / Stock Elsewhere.
+- `pos.js` additive edit: `commitSale` sends `discount_request_id` (POS.discountRequestId) + resets it after sale.
+- `pos.js` v10, `pos_features.js` v2.
+
+**ERP UI** (`app/frontend/js/erp_features.js`, loaded by `index.html` after `app.js?v=66`):
+- Purchase (FG): Vendor PO, Purchase GRN (bin/rack + landed cost), Indents, Rate Contracts, Purchase Returns, Accounts Payable.
+- Price Lists (create/list + Set Price RSP/WSP/store-override) + Document Numbering (create/list).
+- FG Inspection per-size rows: Size column + Bin/Rack input; payload includes `size` + `binLocation` (app.js edit).
+- FG Inventory: "Dispatch (Matrix)" size-matrix modal (auto-pick → challan → invoice) + "Set Price" button (app.js edit).
+- WMS: Bin Locations CRUD, Pick List build by bin, Cycle Count start/list, Reconcile + Unified Inventory view.
+- FG Dispatch Challans: list + Invoice/Cancel actions.
+- e-Invoice/e-Way config + e-Way bill generate; Marketplace order intake (intake/convert/cancel); Ship-from-Store (create/assign/ship/cancel).
+- `app.js` additive edit: nav-click + savedModule dispatch falls through to `ERPFeature.init(module)`.
+- Placeholders (`module-*` divs) + sidebar nav items/accordions added in `index.html`.
+- `app.js` v66, `erp_features.js` v6.
+
+### 22.2 Commits this segment (pushed to origin/main)
+7c72103 (POS UI) → f830f22 (Purchase FG + procurement UI) → a9ec772 (Price Lists + DocNum UI) → ea0bd15 (FG inspection per-size + FG inventory matrix/Set Price) → 43158a2 (WMS UI) → b0014bf (Dispatch Challans) → 945828a (e-invoice + marketplace + ship-from-store) → 2736f83 (BOPIS + stock-elsewhere).
+
+### 22.3 Verified (programmatic only — browser pass is Phase 9 VF9.2)
+- All JS assets serve 200 (`pos_features.js`, `erp_features.js`, `app.js`, `pos.js`); `pos.html`, `index.html`, `/health` 200.
+- `node --check` passes on `pos.js`, `pos_features.js`, `app.js`, `erp_features.js` after each edit.
+
+### 22.4 Current position
+- **Backend phases 1–8 complete. Batched UI phase complete.**
+- **Next: Phase 9 — Final Verification** (VF9.1 programmatic/API, VF9.2 batched browser UI, VF9.3 10-stage buyer-order walk, VF9.4 Ginesys-parity smoke test, VF9.5 final handover + final commit).
+- **Still open (not in Phase 1–9 plan):** Tally Bridge (`app/tally/`), `seed_dev.py`, ERPNext custom-image recipe under `app/ops/config/` — decision pending.
+
