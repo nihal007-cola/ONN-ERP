@@ -209,19 +209,57 @@ def session_open(body: SessionOpenIn, db: Session = Depends(get_db), user: User 
     db.add(sess); db.commit(); db.refresh(sess)
     return {"session_id": sess.id, "status": sess.status}
 
+class DenominationIn(BaseModel):
+    denomination: int
+    qty: int = 0
+
 class SessionCloseIn(BaseModel):
     session_id: int
     closing_cash: float = 0
+    denominations: Optional[List[DenominationIn]] = None
+    cash_difference_reason: Optional[str] = None
 
 @router.post("/pos/session/close")
 def session_close(body: SessionCloseIn, db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
     sess = db.query(POSSession).filter(POSSession.id == body.session_id, POSSession.business_id == business_id).first()
     if not sess: raise HTTPException(404, "Session not found")
-    sess.closing_cash = body.closing_cash
+    # PO4.7 — if denominations provided, derive closing_cash from them
+    if body.denominations:
+        from ...models.pos import POSCashDenomination
+        # clear any prior denomination rows for this session (idempotent close)
+        db.query(POSCashDenomination).filter(POSCashDenomination.session_id == sess.id).delete()
+        derived = 0.0
+        for d in body.denominations:
+            amt = float(d.denomination) * int(d.qty)
+            derived += amt
+            db.add(POSCashDenomination(
+                session_id=sess.id, denomination=int(d.denomination),
+                qty=int(d.qty), amount=amt,
+            ))
+        sess.closing_cash = round(derived, 2)
+    else:
+        sess.closing_cash = body.closing_cash
+    if body.cash_difference_reason is not None:
+        sess.cash_difference_reason = body.cash_difference_reason
     sess.status = "CLOSED"
     sess.closed_at = func.now()
     db.commit()
-    return {"success": True, "session_id": sess.id, "status": "CLOSED"}
+    return {"success": True, "session_id": sess.id, "status": "CLOSED", "closing_cash": float(sess.closing_cash or 0)}
+
+
+@router.get("/pos/session/{session_id}/denominations")
+def session_denominations(session_id: int, db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    sess = db.query(POSSession).filter(POSSession.id == session_id, POSSession.business_id == business_id).first()
+    if not sess:
+        raise HTTPException(404, "Session not found")
+    from ...models.pos import POSCashDenomination
+    rows = db.query(POSCashDenomination).filter(POSCashDenomination.session_id == session_id).order_by(POSCashDenomination.denomination.desc()).all()
+    total = round(sum(float(r.amount or 0) for r in rows), 2)
+    return {
+        "session_id": session_id,
+        "denominations": [{"denomination": r.denomination, "qty": r.qty, "amount": float(r.amount or 0)} for r in rows],
+        "total": total,
+    }
 
 # ---------- Invoice numbering ----------
 def _next_invoice_number(db: Session, business_id: str, store_id: str) -> str:

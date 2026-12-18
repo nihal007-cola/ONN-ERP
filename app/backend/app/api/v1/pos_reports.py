@@ -192,8 +192,14 @@ def report_shift(session_id: int, db: Session = Depends(get_db), business_id: st
     petty_cash_out = round(sum(float(r.amount or 0) for r in _pe_rows if (r.payment_method or "CASH").upper() == "CASH"), 2)
     expected_cash = opening + cash_in - petty_cash_out
     closing = float(sess.closing_cash) if sess.closing_cash is not None else None
+    # PO4.7 — X/Z report type + denomination breakdown + difference reason
+    from ...models.pos import POSCashDenomination
+    _den_rows = db.query(POSCashDenomination).filter(POSCashDenomination.session_id == session_id).order_by(POSCashDenomination.denomination.desc()).all()
+    denoms = [{"denomination": r.denomination, "qty": r.qty, "amount": float(r.amount or 0)} for r in _den_rows]
+    report_type = "Z" if (sess.status or "").upper() == "CLOSED" else "X"
 
     return {
+        "report_type": report_type,
         "session_id": sess.id, "store_id": sess.store_id, "status": sess.status,
         "opened_at": sess.opened_at.isoformat() if sess.opened_at else None,
         "closed_at": sess.closed_at.isoformat() if sess.closed_at else None,
@@ -213,9 +219,17 @@ def report_shift(session_id: int, db: Session = Depends(get_db), business_id: st
             "reference": r.reference,
             "expense_date": r.expense_date.isoformat() if r.expense_date else None,
         } for r in _pe_rows],
+        "denominations": denoms,
+        "cash_difference_reason": sess.cash_difference_reason,
         "orders": [{
             "id": o.id, "invoice_number": o.invoice_number, "status": o.status,
             "grand_total": float(o.grand_total or 0),
             "created_at": o.created_at.isoformat() if o.created_at else None,
         } for o in orders],
     }
+
+
+@router.get("/pos/reports/xz/{session_id}")
+def report_xz(session_id: int, db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    """X (mid-shift, OPEN) / Z (end-of-shift, CLOSED) report — same payload as shift report, report_type surfaced."""
+    return report_shift(session_id=session_id, db=db, business_id=business_id)

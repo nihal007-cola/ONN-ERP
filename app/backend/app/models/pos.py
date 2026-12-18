@@ -28,6 +28,17 @@ class POSSession(Base):
     opening_cash = Column(Numeric(10, 2), default=0)
     closing_cash = Column(Numeric(10, 2), nullable=True)
     status = Column(String(20), default="OPEN")  # OPEN | CLOSED
+    cash_difference_reason = Column(Text, nullable=True)
+
+
+class POSCashDenomination(Base):
+    __tablename__ = "pos_cash_denominations"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    session_id = Column(Integer, ForeignKey("pos_sessions.id"), nullable=False, index=True)
+    denomination = Column(Integer, nullable=False)
+    qty = Column(Integer, nullable=False, default=0)
+    amount = Column(Numeric(12, 2), default=0)
+    created_at = Column(DateTime, server_default=func.now())
 
 
 class POSOrder(Base):
