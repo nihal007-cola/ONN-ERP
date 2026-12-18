@@ -48,6 +48,7 @@
       ['Held Bills', 'POSF.openHeld()'],
       ['Orders', 'POSF.openOrders()'],
       ['X/Z Report', 'POSF.openXZ()'],
+      ['BOPIS / Stock', 'POSF.openBopis()'],
     ];
     btns.forEach(([label, fn]) => {
       const b = document.createElement('button');
@@ -318,6 +319,54 @@
         <div>Tenders: ${esc(JSON.stringify(d.tender_totals || {}))}</div>
       </div>`;
     } catch (e) { el('fdXzBody').textContent = 'Error: ' + e.message; }
+  };
+
+  // ============================================================
+  // 9) BOPIS + STOCK-ELSEWHERE
+  // ============================================================
+  F.openBopis = async function () {
+    const body = `
+      <div class="form-group"><label>Reserve barcode (for BOPIS)</label><input id="fdBopisBc" style="width:100%;"></div>
+      <div class="form-group"><label>Customer name</label><input id="fdBopisName" style="width:100%;"></div>
+      <div class="form-group"><label>Customer phone</label><input id="fdBopisPhone" style="width:100%;"></div>
+      <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="btn btn-primary" onclick="POSF.reserveBopis()">Reserve</button>
+        <button class="btn btn-outline" onclick="POSF._loadBopis()">Refresh</button>
+      </div>
+      <div class="form-group" style="margin-top:10px;"><label>Check stock elsewhere (barcode)</label><input id="fdStockBc" style="width:100%;"></div>
+      <button class="btn btn-outline" onclick="POSF.stockElsewhere()">Stock Elsewhere</button>
+      <div id="fdBopisOut" style="font-size:13px;color:#f59e0b;margin-top:8px;"></div>`;
+    featureModal('fdBopisModal', 'BOPIS + Stock Elsewhere', body,
+      '<button class="btn btn-outline" onclick="POSF.close(\'fdBopisModal\')">Close</button>');
+    await F._loadBopis();
+  };
+  F.reserveBopis = async function () {
+    try {
+      const r = await posApi('/pos/bopis/reserve', { method: 'POST', body: JSON.stringify({
+        barcode: el('fdBopisBc').value.trim(), store_id: POS.storeId,
+        customer_name: el('fdBopisName').value || null, customer_phone: el('fdBopisPhone').value || null,
+      })});
+      el('fdBopisOut').textContent = 'Reserved #' + r.reservation_id; await F._loadBopis();
+    } catch (e) { el('fdBopisOut').textContent = 'Error: ' + e.message; }
+  };
+  F._loadBopis = async function () {
+    try {
+      const rows = await posApi('/pos/bopis');
+      const b = el('fdBopisOut');
+      if (!rows.length) { b.textContent = 'No BOPIS reservations.'; return; }
+      b.innerHTML = rows.slice(0, 20).map(r => `<div style="border-top:1px solid #30363d;padding:4px 0;">
+        #${r.id} ${esc(r.barcode)} ${r.status}
+        ${r.status === 'RESERVED' ? `<button class="btn btn-success" style="font-size:10px;padding:2px 6px;" onclick="POSF.fulfillBopis(${r.id})">Fulfill</button>
+          <button class="btn btn-danger" style="font-size:10px;padding:2px 6px;" onclick="POSF.cancelBopis(${r.id})">Cancel</button>` : ''}</div>`).join('');
+    } catch (e) { el('fdBopisOut').textContent = 'Error: ' + e.message; }
+  };
+  F.fulfillBopis = async function (id) { try { await posApi('/pos/bopis/' + id + '/fulfill', { method: 'POST' }); await F._loadBopis(); } catch (e) { alert(e.message); } };
+  F.cancelBopis = async function (id) { try { await posApi('/pos/bopis/' + id + '/cancel', { method: 'POST' }); await F._loadBopis(); } catch (e) { alert(e.message); } };
+  F.stockElsewhere = async function () {
+    try {
+      const d = await posApi('/pos/stock-elsewhere/' + encodeURIComponent(el('fdStockBc').value.trim()));
+      el('fdBopisOut').innerHTML = 'SKU ' + esc(d.fg_code) + ' — ' + d.available_at.map(a => `${esc(a.store_name)}: ${a.count}`).join(' · ');
+    } catch (e) { el('fdBopisOut').textContent = 'Error: ' + e.message; }
   };
 
   // ---------- boot: inject toolbar once POS is ready ----------
