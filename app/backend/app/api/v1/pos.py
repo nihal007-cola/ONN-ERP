@@ -489,21 +489,6 @@ def pos_sale(body: SaleIn, db: Session = Depends(get_db), user: User = Depends(g
         tenders_list = [{"method": payment_method, "amount": float(b["grand_total"])}]
     paid_amount = sum(t["amount"] for t in tenders_list)
 
-    # redeem gift vouchers (method GIFT with ref = voucher code)
-    try:
-        from .pos_extras import redeem_voucher
-        for t in tenders_list:
-            if (t.get("method") or "").upper() == "GIFT":
-                if not t.get("ref"):
-                    raise HTTPException(400, "Gift voucher tender needs ref = voucher code")
-                redeem_voucher(db, business_id, t["ref"], float(t["amount"]), order_id=None)
-    except HTTPException:
-        db.rollback()
-        raise
-    except Exception as e:
-        db.rollback()
-        raise HTTPException(400, f"Gift voucher redeem failed: {e}")
-
     # ---- invoice number + persist ----
     inv_no = _next_invoice_number(db, business_id, body.store_id)
     order = POSOrder(
@@ -520,6 +505,24 @@ def pos_sale(body: SaleIn, db: Session = Depends(get_db), user: User = Depends(g
         tenders_json=_json.dumps(tenders_list),
     )
     db.add(order); db.flush()
+
+    # PO4.6 — redeem gift vouchers (method GIFT with ref = voucher code), now that order.id exists
+    try:
+        from .pos_extras import redeem_voucher
+        for t in tenders_list:
+            if (t.get("method") or "").upper() == "GIFT":
+                if not t.get("ref"):
+                    raise HTTPException(400, "Gift voucher tender needs ref = voucher code")
+                redeem_voucher(
+                    db, business_id, t["ref"], float(t["amount"]),
+                    order_id=order.id, store_id=body.store_id, redeemed_by=user.id,
+                )
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(400, f"Gift voucher redeem failed: {e}")
 
     for bl in b["lines"]:
         u, fg = units_map.get(bl["barcode_id"], (None, None))

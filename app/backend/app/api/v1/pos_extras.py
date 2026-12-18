@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ...db.database import get_db
 from ...models import FGUnit, MasterFG, Store, User, POSOrder
-from ...models.pos import POSPromotion, POSGiftVoucher, POSBopisReservation
+from ...models.pos import POSPromotion, POSGiftVoucher, POSGiftVoucherRedemption, POSBopisReservation
 from ...security.auth import get_current_user, current_business_id
 
 router = APIRouter(prefix="/api", tags=["POS Extras"])
@@ -116,32 +116,73 @@ class VoucherIn(BaseModel):
     code: Optional[str] = None
     amount: float
     expires_in_days: Optional[int] = None
+    # PO4.6 — third-party e-GV fields
+    issuer_type: str = "IN_HOUSE"   # IN_HOUSE | THIRD_PARTY
+    issuer_name: Optional[str] = None
+    recipient_name: Optional[str] = None
+    recipient_phone: Optional[str] = None
+    is_e_gv: bool = False
+    approval_ref: Optional[str] = None
+    notes: Optional[str] = None
+
+
+def _voucher_dict(v: POSGiftVoucher) -> dict:
+    return {
+        "id": v.id, "code": v.code, "initial_amount": float(v.initial_amount or 0),
+        "balance_amount": float(v.balance_amount or 0), "status": v.status,
+        "issued_at": v.issued_at.isoformat() if v.issued_at else None,
+        "expires_at": v.expires_at.isoformat() if v.expires_at else None,
+        "issuer_type": v.issuer_type or "IN_HOUSE", "issuer_name": v.issuer_name,
+        "recipient_name": v.recipient_name, "recipient_phone": v.recipient_phone,
+        "is_e_gv": bool(v.is_e_gv), "approval_ref": v.approval_ref,
+        "notes": v.notes,
+    }
+
+
+def _expire_if_due(v: POSGiftVoucher) -> bool:
+    """Flip an ACTIVE voucher to EXPIRED if its expires_at has passed. Returns True if expired."""
+    if v.status == "ACTIVE" and v.expires_at and v.expires_at < datetime.now():
+        v.status = "EXPIRED"
+        return True
+    return False
 
 
 @router.get("/pos/gift-vouchers")
 def list_vouchers(db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
     rows = db.query(POSGiftVoucher).filter(POSGiftVoucher.business_id == business_id).order_by(POSGiftVoucher.id.desc()).limit(200).all()
-    return [{
-        "id": v.id, "code": v.code, "initial_amount": float(v.initial_amount or 0),
-        "balance_amount": float(v.balance_amount or 0), "status": v.status,
-        "issued_at": v.issued_at.isoformat() if v.issued_at else None,
-        "expires_at": v.expires_at.isoformat() if v.expires_at else None,
-    } for v in rows]
+    changed = False
+    for v in rows:
+        if _expire_if_due(v):
+            changed = True
+    if changed:
+        db.commit()
+    return [_voucher_dict(v) for v in rows]
 
 
 @router.post("/pos/gift-vouchers")
-def issue_voucher(body: VoucherIn, db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+def issue_voucher(body: VoucherIn, db: Session = Depends(get_db), user: User = Depends(get_current_user), business_id: str = Depends(current_business_id)):
     import secrets
+    if body.amount <= 0:
+        raise HTTPException(400, "amount must be > 0")
+    issuer_type = (body.issuer_type or "IN_HOUSE").upper()
+    if issuer_type not in ("IN_HOUSE", "THIRD_PARTY"):
+        raise HTTPException(400, "issuer_type must be IN_HOUSE or THIRD_PARTY")
+    if issuer_type == "THIRD_PARTY" and not body.approval_ref:
+        raise HTTPException(400, "approval_ref required for THIRD_PARTY vouchers")
     code = (body.code or ("GV-" + secrets.token_hex(4).upper())).strip()
     if db.query(POSGiftVoucher).filter(POSGiftVoucher.code == code).first():
         raise HTTPException(400, "Voucher code exists")
     v = POSGiftVoucher(
         business_id=business_id, code=code, initial_amount=body.amount,
         balance_amount=body.amount, status="ACTIVE",
-        expires_at=(datetime.now() + timedelta(days=body.expires_in_days)) if body.expires_in_days else None,
+        expires_at=(datetime.now() + timedelta(days=body.expires_in_days)) if body.expires_in_days is not None else None,
+        issuer_type=issuer_type, issuer_name=body.issuer_name,
+        recipient_name=body.recipient_name, recipient_phone=body.recipient_phone,
+        is_e_gv=body.is_e_gv, approval_ref=body.approval_ref, notes=body.notes,
+        created_by=user.id,
     )
     db.add(v); db.commit(); db.refresh(v)
-    return {"success": True, "code": v.code, "balance": float(v.balance_amount)}
+    return {"success": True, "code": v.code, "balance": float(v.balance_amount), "voucher": _voucher_dict(v)}
 
 
 @router.get("/pos/gift-vouchers/{code}")
@@ -149,13 +190,47 @@ def voucher_balance(code: str, db: Session = Depends(get_db), business_id: str =
     v = db.query(POSGiftVoucher).filter(POSGiftVoucher.code == code, POSGiftVoucher.business_id == business_id).first()
     if not v:
         raise HTTPException(404, "Voucher not found")
+    if _expire_if_due(v):
+        db.commit()
     return {"code": v.code, "status": v.status, "balance_amount": float(v.balance_amount or 0)}
 
 
-def redeem_voucher(db: Session, business_id: str, code: str, amount: float, order_id: int | None = None):
+@router.get("/pos/gift-vouchers/{code}/redemptions")
+def voucher_redemptions(code: str, db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    v = db.query(POSGiftVoucher).filter(POSGiftVoucher.code == code, POSGiftVoucher.business_id == business_id).first()
+    if not v:
+        raise HTTPException(404, "Voucher not found")
+    rows = db.query(POSGiftVoucherRedemption).filter(POSGiftVoucherRedemption.voucher_id == v.id).order_by(POSGiftVoucherRedemption.id.asc()).all()
+    return [{
+        "id": r.id, "amount": float(r.amount or 0), "order_id": r.order_id,
+        "store_id": r.store_id, "redeemed_by": r.redeemed_by,
+        "redeemed_at": r.redeemed_at.isoformat() if r.redeemed_at else None,
+    } for r in rows]
+
+
+@router.post("/pos/gift-vouchers/{code}/void")
+def void_voucher(code: str, db: Session = Depends(get_db), user: User = Depends(get_current_user), business_id: str = Depends(current_business_id)):
+    role = (getattr(user, "role", None) or "").lower()
+    if role not in ("admin", "manager", "store_manager"):
+        raise HTTPException(403, "Only a manager or admin can void a voucher")
+    v = db.query(POSGiftVoucher).filter(POSGiftVoucher.code == code, POSGiftVoucher.business_id == business_id).first()
+    if not v:
+        raise HTTPException(404, "Voucher not found")
+    if v.status in ("REDEEMED", "VOID"):
+        raise HTTPException(400, f"Voucher {code} is {v.status}")
+    v.status = "VOID"
+    v.balance_amount = 0
+    db.commit()
+    return {"success": True, "code": v.code, "status": v.status}
+
+
+def redeem_voucher(db: Session, business_id: str, code: str, amount: float, order_id: int | None = None, store_id: str | None = None, redeemed_by: int | None = None):
     v = db.query(POSGiftVoucher).filter(POSGiftVoucher.code == code, POSGiftVoucher.business_id == business_id).first()
     if not v:
         raise HTTPException(404, "Gift voucher not found")
+    if _expire_if_due(v):
+        db.commit()
+        raise HTTPException(400, f"Voucher {code} is EXPIRED")
     if v.status != "ACTIVE":
         raise HTTPException(400, f"Voucher {code} is {v.status}")
     if float(v.balance_amount or 0) + 1e-6 < amount:
@@ -165,6 +240,11 @@ def redeem_voucher(db: Session, business_id: str, code: str, amount: float, orde
         v.balance_amount = 0
         v.status = "REDEEMED"
     v.redeemed_order_id = order_id
+    # PO4.6 — redemption ledger row
+    db.add(POSGiftVoucherRedemption(
+        voucher_id=v.id, order_id=order_id, amount=amount,
+        store_id=store_id, redeemed_by=redeemed_by,
+    ))
     return v
 
 

@@ -234,6 +234,26 @@ class POSGiftVoucher(Base):
     issued_at = Column(DateTime, server_default=func.now())
     expires_at = Column(DateTime, nullable=True)
     redeemed_order_id = Column(Integer, nullable=True)
+    # PO4.6 — third-party e-GV fields
+    issuer_type = Column(String(20), default="IN_HOUSE")  # IN_HOUSE | THIRD_PARTY
+    issuer_name = Column(String(100), nullable=True)
+    recipient_name = Column(String(200), nullable=True)
+    recipient_phone = Column(String(30), nullable=True)
+    is_e_gv = Column(Boolean, default=False)
+    approval_ref = Column(String(120), nullable=True)
+    notes = Column(Text, nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+
+class POSGiftVoucherRedemption(Base):
+    __tablename__ = "pos_gift_voucher_redemptions"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    voucher_id = Column(Integer, ForeignKey("pos_gift_vouchers.id"), nullable=False, index=True)
+    order_id = Column(Integer, nullable=True)
+    amount = Column(Numeric(12, 2), default=0)
+    store_id = Column(String(50), nullable=True)
+    redeemed_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    redeemed_at = Column(DateTime, server_default=func.now())
 
 
 class POSBopisReservation(Base):
