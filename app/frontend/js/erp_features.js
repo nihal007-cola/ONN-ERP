@@ -340,6 +340,32 @@
     } catch (e) { $('feRecOut').textContent = 'Error: ' + e.message; }
   };
 
+  // ============ FG DISPATCH CHALLANS (list/detail/invoice/cancel) ============
+  FE.initDispatchChallans = async function () {
+    body('FG_DISPATCH_CHALLANS', `<div data-feature-body>Loading…</div>`);
+    try {
+      const rows = await api('/fg-dispatch/challans');
+      const tbl = (rows || []).map(c => `<tr>
+        <td>${c.id}</td><td>${esc(c.challan_no)}</td><td>${esc(c.invoice_no || '—')}</td>
+        <td>${esc(c.buyer_name || '')}</td><td>${money(c.grand_total)}</td><td>${esc(c.status)}</td>
+        <td>${c.status === 'OPEN' ? `<button class="btn btn-success btn-xs" onclick="ERPFeature.invoiceChallan(${c.id})">Invoice</button> <button class="btn btn-danger btn-xs" onclick="ERPFeature.cancelChallan(${c.id})">Cancel</button>` : ''}</td>
+      </tr>`).join('');
+      body('FG_DISPATCH_CHALLANS', `<div data-feature-body>
+        <div style="margin-bottom:8px;"><button class="btn btn-outline" onclick="ERPFeature.initDispatchChallans()">Refresh</button></div>
+        <table class="data-table"><thead><tr><th>ID</th><th>Challan</th><th>Invoice</th><th>Buyer</th><th>Grand</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>${tbl || '<tr><td colspan="7" style="text-align:center;color:#8b949e;">No challans.</td></tr>'}</tbody></table></div>`);
+    } catch (e) { body('FG_DISPATCH_CHALLANS', `<div data-feature-body>Error: ${esc(e.message)}</div>`); }
+  };
+  FE.invoiceChallan = async function (id) {
+    try { const r = await api('/fg-dispatch/challan/' + id + '/invoice', { method: 'POST' }); alert('Invoice ' + r.invoice_no + ' · ERPNext ' + (r.erpnext_invoice || '—')); await FE.initDispatchChallans(); }
+    catch (e) { alert('Error: ' + e.message); }
+  };
+  FE.cancelChallan = async function (id) {
+    if (!confirm('Cancel challan #' + id + '? Units released back to stock.')) return;
+    try { await api('/fg-dispatch/challan/' + id + '/cancel', { method: 'POST' }); await FE.initDispatchChallans(); }
+    catch (e) { alert('Error: ' + e.message); }
+  };
+
   // ---------- dispatcher ----------
   FE.init = function (module) {
     if (module === 'PURCHASE_VENDOR_PO') return FE.initPurchaseVendorPO();
@@ -351,6 +377,7 @@
     if (module === 'WMS_PICK') return FE.initWmsPick();
     if (module === 'WMS_CYCLE') return FE.initWmsCycle();
     if (module === 'WMS_RECONCILE') return FE.initWmsReconcile();
+    if (module === 'FG_DISPATCH_CHALLANS') return FE.initDispatchChallans();
     // other module handlers added in later steps
     return null;
   };
