@@ -2004,6 +2004,7 @@ details.nav-accordion .nav-subitems .nav-item {
                                 <th>#</th>
                                 <th>Design</th>
                                 <th>Color</th>
+                                <th>Size</th>
                                 <th style="min-width:100px;">Order Qty</th>
                                 <th style="min-width:120px;">Presented Qty *</th>
                                 <th style="min-width:120px;">Inspected Qty *</th>
@@ -2011,10 +2012,11 @@ details.nav-accordion .nav-subitems .nav-item {
                                 <th style="min-width:80px;">Major</th>
                                 <th style="min-width:80px;">Critical</th>
                                 <th style="min-width:90px;">Last Status</th>
+                                <th style="min-width:110px;">Bin/Rack (optional)</th>
                             </tr>
                         </thead>
                         <tbody id="fgInspDetailBody">
-                            <tr><td colspan="10" style="text-align:center;color:var(--text-muted);padding:24px;">Loading…</td></tr>
+                            <tr><td colspan="12" style="text-align:center;color:var(--text-muted);padding:24px;">Loading…</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -2210,8 +2212,8 @@ details.nav-accordion .nav-subitems .nav-item {
 
     <!-- Scripts -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-    <script src="/static/js/app.js?v=65"></script>
-    <script src="/static/js/erp_features.js?v=2"></script>
+    <script src="/static/js/app.js?v=66"></script>
+    <script src="/static/js/erp_features.js?v=3"></script>
     <script>
         function logout() {
             localStorage.removeItem("access_token");

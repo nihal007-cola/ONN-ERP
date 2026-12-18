@@ -178,6 +178,74 @@
     } catch (e) { $('feDnOut').textContent = 'Error: ' + e.message; }
   };
 
+  // ============ FG DISPATCH SIZE-MATRIX (FD7.8) ============
+  FE.openMatrixDispatch = async function (buyerOrderId) {
+    // ensure a modal host exists
+    let m = $('fdMatrixModal');
+    if (!m) {
+      m = document.createElement('div'); m.className = 'modal'; m.id = 'fdMatrixModal';
+      m.style.cssText = 'display:none;position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:9200;align-items:center;justify-content:center;';
+      m.innerHTML = '<div class="modal-box" style="background:#161b22;border:1px solid #30363d;border-radius:10px;padding:18px;max-width:760px;width:96%;max-height:88vh;overflow:auto;color:#e6edf3;">' +
+        '<button class="modal-close" onclick="POSF?POSF.close(\'fdMatrixModal\'):document.getElementById(\'fdMatrixModal\').style.display=\'none\'" style="float:right;background:none;border:none;color:#8b949e;font-size:22px;cursor:pointer;">&times;</button>' +
+        '<h2 style="margin:0 0 10px;font-size:17px;">Dispatch (Size Matrix) — ' + esc(buyerOrderId) + '</h2>' +
+        '<div id="fdMatrixBody">Loading…</div>' +
+        '<div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end;"><button class="btn btn-outline" onclick="document.getElementById(\'fdMatrixModal\').style.display=\'none\'">Close</button><button class="btn btn-primary" onclick="ERPFeature.createMatrixChallan(\'' + esc(buyerOrderId) + '\')">Create Challan</button></div>' +
+        '</div>';
+      document.body.appendChild(m);
+    }
+    m.style.display = 'flex';
+    try {
+      const d = await api('/fg-dispatch/matrix/' + encodeURIComponent(buyerOrderId));
+      const sizes = d.sizes || [];
+      let html = '';
+      if (!d.rows || !d.rows.length) html = '<div style="color:#8b949e;">No dispatchable rows.</div>';
+      else {
+        html += '<table class="data-table"><thead><tr><th>Design</th><th>Color</th>' + sizes.map(s => `<th>${esc(s)}</th>`).join('') + '</tr></thead><tbody>';
+        d.rows.forEach((r, ri) => {
+          html += `<tr data-ri="${ri}" data-design="${esc(r.design)}" data-color="${esc(r.color)}"><td>${esc(r.design)}</td><td>${esc(r.color)}</td>`;
+          sizes.forEach(s => {
+            const cell = r.sizes[s] || { order_qty: 0, remaining: 0, available_units: 0 };
+            const max = Math.min(cell.remaining || 0, cell.available_units || 0);
+            html += `<td><input type="number" class="mx-qty" data-size="${esc(s)}" min="0" max="${max}" value="0" style="width:60px;" title="rem ${cell.remaining} avail ${cell.available_units}"></td>`;
+          });
+          html += '</tr>';
+        });
+        html += '</tbody></table>';
+      }
+      const b = $('fdMatrixBody');
+      if (b) b.innerHTML = html;
+    } catch (e) { const b = $('fdMatrixBody'); if (b) b.innerHTML = 'Error: ' + esc(e.message); }
+  };
+  FE.createMatrixChallan = async function (buyerOrderId) {
+    try {
+      const rows = [];
+      document.querySelectorAll('#fdMatrixBody tr[data-ri]').forEach(tr => {
+        const design = tr.dataset.design, color = tr.dataset.color; const sizes = {};
+        tr.querySelectorAll('.mx-qty').forEach(inp => { const q = parseInt(inp.value) || 0; if (q > 0) sizes[inp.dataset.size] = q; });
+        if (Object.keys(sizes).length) rows.push({ design, color, sizes });
+      });
+      if (!rows.length) { alert('Enter dispatch qty'); return; }
+      const r = await api('/fg-dispatch/challan', { method: 'POST', body: JSON.stringify({ buyer_order_id: buyerOrderId, rows }) });
+      alert('Challan ' + r.challan_no + ' · grand ' + money(r.grand_total) + ' · units ' + r.units_dispatched);
+      // offer to invoice
+      if (confirm('Generate Sales Invoice for ' + r.challan_no + ' now?')) {
+        const inv = await api('/fg-dispatch/challan/' + r.challan_id + '/invoice', { method: 'POST' });
+        alert('Invoice ' + inv.invoice_no + ' · ERPNext ' + (inv.erpnext_invoice || '—'));
+      }
+      const m = $('fdMatrixModal'); if (m) m.style.display = 'none';
+    } catch (e) { alert('Error: ' + e.message); }
+  };
+
+  // ============ SET PRICE (from FG Inventory row) ============
+  FE.openSetPrice = async function (masterFgId) {
+    const type = prompt('Price type (RSP/WSP)', 'RSP'); if (!type) return;
+    const rate = parseFloat(prompt('Rate ₹') || '0'); if (!rate) return;
+    try {
+      const r = await api('/pricing/set-rate', { method: 'POST', body: JSON.stringify({ master_fg_id: parseInt(masterFgId), price_type: type, rate }) });
+      alert('Price set: ' + type + ' = ' + money(r.rate));
+    } catch (e) { alert('Error: ' + e.message); }
+  };
+
   // ---------- dispatcher ----------
   FE.init = function (module) {
     if (module === 'PURCHASE_VENDOR_PO') return FE.initPurchaseVendorPO();

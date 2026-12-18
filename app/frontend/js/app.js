@@ -3975,7 +3975,7 @@ async function inspectBuyerOrder(buyerOrderId) {
     if (!buyerOrderId) return;
     document.getElementById('fgInspOrderId').textContent = buyerOrderId;
     document.getElementById('fgInspMeta').innerHTML = 'Loading...';
-    document.getElementById('fgInspDetailBody').innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--text-muted);padding:16px;">Loading...</td></tr>';
+    document.getElementById('fgInspDetailBody').innerHTML = '<tr><td colspan="12" style="text-align:center;color:var(--text-muted);padding:16px;">Loading...</td></tr>';
     document.getElementById('fgInspectionDetailModal').classList.add('active');
 
     try {
@@ -3996,7 +3996,7 @@ async function inspectBuyerOrder(buyerOrderId) {
 function renderFGInspectionRows(fgs) {
     const tb = document.getElementById('fgInspDetailBody');
     if (!fgs || fgs.length === 0) {
-        tb.innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--text-muted);padding:16px;">No FGs found.</td></tr>';
+        tb.innerHTML = '<tr><td colspan="12" style="text-align:center;color:var(--text-muted);padding:16px;">No FGs found.</td></tr>';
         return;
     }
     let html = '';
@@ -4004,10 +4004,11 @@ function renderFGInspectionRows(fgs) {
         const lastStatus = fg.lastStatus === 'PASSED'
             ? '<span class="badge-status success">PASSED</span>'
             : (fg.lastStatus === 'FAILED' ? '<span class="badge-status danger">FAILED</span>' : '<span class="badge-status info">—</span>');
-        html += `<tr data-fg-key="${fg.fgKey}" data-order-qty="${fg.orderQty}">
+        html += `<tr data-fg-key="${fg.fgKey}" data-order-qty="${fg.orderQty}" data-size="${fg.size || ''}">
             <td style="text-align:center;">${idx + 1}</td>
             <td><strong>${fg.design || '—'}</strong></td>
             <td>${fg.color || '—'}</td>
+            <td>${fg.size || '—'}</td>
             <td style="text-align:right;" class="fg-order-qty">${(fg.orderQty || 0).toFixed(2)}</td>
             <td><input type="number" class="fg-presented-qty" min="0" step="0.01" value="${(fg.presentedQty || fg.orderQty || 0).toFixed(2)}" style="width:100px;text-align:right;" oninput="validatePresentedQty(this)"></td>
             <td><input type="number" class="fg-inspected-qty" min="0" step="0.01" value="${(fg.inspectedQty || fg.presentedQty || fg.orderQty || 0).toFixed(2)}" style="width:100px;text-align:right;" oninput="validateInspectedQty(this)"></td>
@@ -4015,6 +4016,7 @@ function renderFGInspectionRows(fgs) {
             <td><input type="number" class="fg-major" min="0" step="1" value="${fg.major || 0}" style="width:70px;text-align:right;"></td>
             <td><input type="number" class="fg-critical" min="0" step="1" value="${fg.critical || 0}" style="width:70px;text-align:right;"></td>
             <td style="text-align:center;">${lastStatus}</td>
+            <td><input type="text" class="fg-bin" placeholder="R3-B02 (opt)" value="" style="width:100px;"></td>
         </tr>`;
     });
     tb.innerHTML = html;
@@ -4082,7 +4084,9 @@ async function submitFGInspection(decision) {
             return;
         }
 
-        payload.push({ fgKey, orderQty, presentedQty: presented, inspectedQty: inspected, minor, major, critical });
+        const size = row.dataset.size || '';
+        const binLocation = (row.querySelector('.fg-bin')?.value || '').trim() || null;
+        payload.push({ fgKey, size, binLocation, orderQty, presentedQty: presented, inspectedQty: inspected, minor, major, critical });
     });
 
     if (hasError) return;
@@ -4250,6 +4254,12 @@ function renderFGInventory(orders) {
             <td>
                 <button class="btn btn-primary btn-sm" onclick="openDispatchModal('${o.buyerOrderId}')">
                     <i class="fas fa-truck"></i> Dispatch
+                </button>
+                <button class="btn btn-success btn-sm" onclick="ERPFeature.openMatrixDispatch('${o.buyerOrderId}')">
+                    <i class="fas fa-table"></i> Dispatch (Matrix)
+                </button>
+                <button class="btn btn-outline btn-sm" onclick="ERPFeature.openSetPrice(prompt('MasterFG id to price')||0)">
+                    <i class="fas fa-tag"></i> Set Price
                 </button>
                 <button class="btn btn-warning btn-sm" onclick="sendBackToInspection('${o.buyerOrderId}')">
                     <i class="fas fa-undo"></i> Send back to Inspection
