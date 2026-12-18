@@ -246,3 +246,49 @@ def resolve_rate_for_unit(db: Session, business_id: str, master_fg_id: int | Non
         if item and item.rate is not None and float(item.rate) > 0:
             return float(item.rate)
     return None
+
+# ---------- B2B rate resolution: buyer party -> its price list (WSP) -> rate ----------
+def resolve_b2b_rate_for_buyer(db: Session, business_id: str, buyer_id: str | None,
+                               buyer_name: str | None, master_fg_id: int | None) -> dict:
+    """Resolve B2B rate from the buyer party's assigned price list.
+
+    Returns {rate, source, price_list_id, price_type} or rate=None.
+    """
+    from ...models.master import MasterData
+    if not master_fg_id:
+        return {"rate": None, "source": "none", "price_list_id": None, "price_type": "WSP"}
+    buyer = None
+    if buyer_id:
+        buyer = db.query(MasterData).filter(MasterData.id == buyer_id, MasterData.business_id == business_id,
+                                            MasterData.category == "BUYER").first()
+    if not buyer and buyer_name:
+        buyer = db.query(MasterData).filter(MasterData.business_id == business_id,
+                                            MasterData.category == "BUYER",
+                                            MasterData.name == buyer_name).first()
+    if buyer and buyer.price_list_id:
+        pl = db.query(PriceList).filter(PriceList.id == buyer.price_list_id,
+                                        PriceList.business_id == business_id).first()
+        if pl:
+            item = db.query(PriceListItem).filter(PriceListItem.price_list_id == pl.id,
+                                                  PriceListItem.master_fg_id == master_fg_id).first()
+            if item and item.rate is not None:
+                return {"rate": float(item.rate), "source": "buyer_price_list",
+                        "price_list_id": pl.id, "price_type": pl.price_type}
+            # fallback: any WSP price list item
+    pl_wsp = db.query(PriceList).filter(PriceList.business_id == business_id,
+                                        PriceList.price_type == "WSP",
+                                        PriceList.is_active == True).first()
+    if pl_wsp:
+        item = db.query(PriceListItem).filter(PriceListItem.price_list_id == pl_wsp.id,
+                                              PriceListItem.master_fg_id == master_fg_id).first()
+        if item and item.rate is not None:
+            return {"rate": float(item.rate), "source": "wsp_price_list",
+                    "price_list_id": pl_wsp.id, "price_type": "WSP"}
+    return {"rate": None, "source": "none", "price_list_id": None, "price_type": "WSP"}
+
+
+@router.get("/pricing/resolve-b2b")
+def resolve_b2b(buyer_id: Optional[str] = None, buyer_name: Optional[str] = None,
+                master_fg_id: int = 0,
+                db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    return resolve_b2b_rate_for_buyer(db, business_id, buyer_id, buyer_name, master_fg_id)
