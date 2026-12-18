@@ -366,6 +366,126 @@
     catch (e) { alert('Error: ' + e.message); }
   };
 
+  // ============ E-INVOICE CONFIG ============
+  FE.initEinvoice = async function () {
+    body('EINVOICE_CONFIG', `<div data-feature-body>Loading…</div>`);
+    try {
+      const c = await api('/einvoice/config');
+      body('EINVOICE_CONFIG', `<div data-feature-body>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px;">
+          <div class="form-group"><label>Enabled</label><select id="feEiEnabled"><option value="true">true</option><option value="false">false</option></select></div>
+          <div class="form-group"><label>GSP</label><input id="feEiGsp" value="${esc(c.einvoice_gsp || 'NIC')}"></div>
+          <div class="form-group"><label>e-Way enabled</label><select id="feEwEnabled"><option value="true">true</option><option value="false">false</option></select></div>
+          <div class="form-group"><label>e-Way threshold ₹</label><input id="feEwThr" value="${c.eway_threshold || 50000}"></div>
+          <button class="btn btn-primary" onclick="ERPFeature.saveEinvoiceConfig()">Save</button>
+        </div>
+        <div id="feEiOut" style="color:#f59e0b;font-size:13px;margin-bottom:8px;"></div>
+        <div style="font-size:13px;color:#8b949e;">Current: enabled=${c.enabled}, eway=${c.eway_enabled}, gsp=${esc(c.einvoice_gsp || '—')}</div>
+        <hr style="margin:12px 0;border-color:#30363d;">
+        <b>e-Way Bills</b>
+        <div id="feEwbList" style="margin-top:6px;font-size:13px;">Loading…</div>
+        <div style="margin-top:6px;display:flex;gap:6px;align-items:end;">
+          <div class="form-group"><label>Order id</label><input id="feEwbOrder" type="number" placeholder="20"></div>
+          <button class="btn btn-outline" onclick="ERPFeature.createEwayBill()">Generate e-Way (stub)</button>
+        </div></div>`);
+      await FE._loadEwayBills();
+    } catch (e) { body('EINVOICE_CONFIG', `<div data-feature-body>Error: ${esc(e.message)}</div>`); }
+  };
+  FE.saveEinvoiceConfig = async function () {
+    try {
+      const r = await api('/einvoice/config', { method: 'POST', body: JSON.stringify({
+        einvoice_enabled: $('feEiEnabled').value, einvoice_gsp: $('feEiGsp').value,
+        eway_enabled: $('feEwEnabled').value, eway_threshold: $('feEwThr').value,
+      }) });
+      $('feEiOut').textContent = 'Saved. enabled=' + r.config.enabled + ' eway=' + r.config.eway_enabled;
+    } catch (e) { $('feEiOut').textContent = 'Error: ' + e.message; }
+  };
+  FE._loadEwayBills = async function () {
+    try {
+      const rows = await api('/eway-bills');
+      $('feEwbList').innerHTML = (rows || []).length ? rows.map(r => `<div>#${r.id} ${esc(r.eway_number)} order=${r.pos_order_id || '—'} ${esc(r.status)}</div>`).join('') : 'None.';
+    } catch (e) { $('feEwbList').textContent = 'Error: ' + e.message; }
+  };
+  FE.createEwayBill = async function () {
+    try { const r = await api('/eway-bills', { method: 'POST', body: JSON.stringify({ pos_order_id: parseInt($('feEwbOrder').value) || null }) }); alert('e-Way ' + r.eway_bill.eway_number); await FE._loadEwayBills(); }
+    catch (e) { alert('Error: ' + e.message); }
+  };
+
+  // ============ MARKETPLACE INTAKE ============
+  FE.initMarketplace = async function () {
+    body('MARKETPLACE_INTAKE', `<div data-feature-body>Loading…</div>`);
+    try {
+      const rows = await api('/marketplace/orders');
+      const tbl = (rows || []).map(o => `<tr>
+        <td>${o.id}</td><td>${esc(o.channel)}</td><td>${esc(o.external_order_id)}</td><td>${esc(o.buyer_name || '')}</td>
+        <td>${money(o.total_amount)}</td><td>${esc(o.status)}</td>
+        <td>${o.status === 'NEW' ? `<button class="btn btn-success btn-xs" onclick="ERPFeature.convertMP(${o.id})">To Ship Request</button>` : ''}
+        ${o.status === 'NEW' || o.status === 'PROCESSING' ? `<button class="btn btn-danger btn-xs" onclick="ERPFeature.cancelMP(${o.id})">Cancel</button>` : ''}</td>
+      </tr>`).join('');
+      body('MARKETPLACE_INTAKE', `<div data-feature-body>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px;">
+          <div class="form-group"><label>Channel</label><select id="feMpCh"><option>AMAZON</option><option>FLIPKART</option><option>MYNTRA</option><option>SHOPIFY</option><option>OTHER</option></select></div>
+          <div class="form-group"><label>External Order ID</label><input id="feMpExt" placeholder="AMZ-1001"></div>
+          <div class="form-group"><label>Buyer</label><input id="feMpBuyer" placeholder="Buyer"></div>
+          <button class="btn btn-primary" onclick="ERPFeature.intakeMP()">Intake Order</button>
+          <button class="btn btn-outline" onclick="ERPFeature.initMarketplace()">Refresh</button>
+        </div>
+        <div id="feMpOut" style="color:#f59e0b;font-size:13px;margin-bottom:8px;"></div>
+        <table class="data-table"><thead><tr><th>ID</th><th>Channel</th><th>Ext Order</th><th>Buyer</th><th>Total</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>${tbl || '<tr><td colspan="7" style="text-align:center;color:#8b949e;">No marketplace orders.</td></tr>'}</tbody></table></div>`);
+    } catch (e) { body('MARKETPLACE_INTAKE', `<div data-feature-body>Error: ${esc(e.message)}</div>`); }
+  };
+  FE.intakeMP = async function () {
+    try {
+      const r = await api('/marketplace/orders', { method: 'POST', body: JSON.stringify({
+        channel: $('feMpCh').value, external_order_id: $('feMpExt').value, buyer_name: $('feMpBuyer').value || null,
+        total_amount: 0, lines: [],
+      }) });
+      $('feMpOut').textContent = 'Intake created=' + r.created + ' id=' + r.order.id; await FE.initMarketplace();
+    } catch (e) { $('feMpOut').textContent = 'Error: ' + e.message; }
+  };
+  FE.convertMP = async function (id) {
+    try { const r = await api('/marketplace/orders/' + id + '/convert-to-ship-request', { method: 'POST', body: JSON.stringify({}) }); alert('Ship request #' + r.ship_request_id + ' at ' + r.store_id); await FE.initMarketplace(); }
+    catch (e) { alert('Error: ' + e.message); }
+  };
+  FE.cancelMP = async function (id) { try { await api('/marketplace/orders/' + id + '/cancel', { method: 'POST' }); await FE.initMarketplace(); } catch (e) { alert('Error: ' + e.message); } };
+
+  // ============ SHIP-FROM-STORE ============
+  FE.initShipRequests = async function () {
+    body('SHIP_FROM_STORE', `<div data-feature-body>Loading…</div>`);
+    try {
+      const rows = await api('/wms/ship-requests');
+      const tbl = (rows || []).map(s => `<tr><td>${s.id}</td><td>${esc(s.store_id)}</td><td>${esc(s.channel)}</td><td>${esc(s.external_order_ref || '')}</td><td>${esc(s.barcode || '—')}</td><td>${esc(s.status)}</td>
+        <td>${s.status === 'RESERVED' ? `<button class="btn btn-success btn-xs" onclick="ERPFeature.shipReq(${s.id})">Ship</button>` : ''}
+        ${s.status === 'OPEN' || s.status === 'RESERVED' ? `<button class="btn btn-danger btn-xs" onclick="ERPFeature.cancelShipReq(${s.id})">Cancel</button>` : ''}</td></tr>`).join('');
+      body('SHIP_FROM_STORE', `<div data-feature-body>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px;">
+          <div class="form-group"><label>Store</label><input id="feSrStore" placeholder="ST-RETAIL-01"></div>
+          <div class="form-group"><label>Ref</label><input id="feSrRef" placeholder="AMZ-1001"></div>
+          <div class="form-group"><label>Barcode (assign, optional)</label><input id="feSrBc" placeholder="ONN-ONN-000013"></div>
+          <button class="btn btn-primary" onclick="ERPFeature.createShipReq()">Create Ship Request</button>
+          <button class="btn btn-outline" onclick="ERPFeature.initShipRequests()">Refresh</button>
+        </div>
+        <div id="feSrOut" style="color:#f59e0b;font-size:13px;margin-bottom:8px;"></div>
+        <table class="data-table"><thead><tr><th>ID</th><th>Store</th><th>Channel</th><th>Ref</th><th>Barcode</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>${tbl || '<tr><td colspan="7" style="text-align:center;color:#8b949e;">No ship requests.</td></tr>'}</tbody></table></div>`);
+    } catch (e) { body('SHIP_FROM_STORE', `<div data-feature-body>Error: ${esc(e.message)}</div>`); }
+  };
+  FE.createShipReq = async function () {
+    try {
+      const r = await api('/wms/ship-requests', { method: 'POST', body: JSON.stringify({ store_id: $('feSrStore').value, external_order_ref: $('feSrRef').value || null, channel: 'ONLINE' }) });
+      const id = r.ship_request.id;
+      const bc = $('feSrBc').value.trim();
+      if (bc) { try { await api('/wms/ship-requests/' + id + '/assign', { method: 'POST', body: JSON.stringify({ barcode: bc }) }); } catch (e2) { $('feSrOut').textContent = 'Assigned fail: ' + e2.message; } }
+      $('feSrOut').textContent = 'Ship request #' + id + ' created'; await FE.initShipRequests();
+    } catch (e) { $('feSrOut').textContent = 'Error: ' + e.message; }
+  };
+  FE.shipReq = async function (id) {
+    try { const r = await api('/wms/ship-requests/' + id + '/ship', { method: 'POST', body: JSON.stringify({ carrier: 'Manual', tracking_no: '' }) }); alert('Shipped · invoice ' + (r.invoice_number || '—')); await FE.initShipRequests(); }
+    catch (e) { alert('Error: ' + e.message); }
+  };
+  FE.cancelShipReq = async function (id) { try { await api('/wms/ship-requests/' + id + '/cancel', { method: 'POST' }); await FE.initShipRequests(); } catch (e) { alert('Error: ' + e.message); } };
+
   // ---------- dispatcher ----------
   FE.init = function (module) {
     if (module === 'PURCHASE_VENDOR_PO') return FE.initPurchaseVendorPO();
@@ -378,6 +498,9 @@
     if (module === 'WMS_CYCLE') return FE.initWmsCycle();
     if (module === 'WMS_RECONCILE') return FE.initWmsReconcile();
     if (module === 'FG_DISPATCH_CHALLANS') return FE.initDispatchChallans();
+    if (module === 'EINVOICE_CONFIG') return FE.initEinvoice();
+    if (module === 'MARKETPLACE_INTAKE') return FE.initMarketplace();
+    if (module === 'SHIP_FROM_STORE') return FE.initShipRequests();
     // other module handlers added in later steps
     return null;
   };
