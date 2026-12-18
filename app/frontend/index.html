@@ -617,6 +617,15 @@ details.nav-accordion .nav-subitems .nav-item {
                     </div>
                     <div id="pricingSpoMsg" style="font-size:13px;color:#f59e0b;min-height:18px;"></div>
                 </div>
+                <div class="form-card">
+                    <h3 style="margin:0 0 8px;font-size:14px;"><i class="fas fa-hashtag"></i> Document Numbering Schemes</h3>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead><tr><th>Doc Type</th><th>Basis</th><th>Prefix</th><th>Suffix</th><th>Auto Len</th><th>Next Seq</th><th>Preview</th><th>Active</th></tr></thead>
+                            <tbody id="docnumBody"><tr><td colspan="8" style="text-align:center;color:var(--text-muted);">Loading…</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
 
             <div class="module-content" id="module-MASTER_FG">
@@ -2186,7 +2195,7 @@ details.nav-accordion .nav-subitems .nav-item {
 
     <!-- Scripts -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-    <script src="/static/js/app.js?v=63"></script>
+    <script src="/static/js/app.js?v=64"></script>
     <script>
         function logout() {
             localStorage.removeItem("access_token");

@@ -8447,6 +8447,7 @@ async function pricingInitPage() {
             storeSel.innerHTML = (stores || []).map(st => `<option value="${st.id}">${st.name} (${st.id})</option>`).join('');
         }
         await pricingLoadItems();
+        docnumLoad();
     } catch (e) {
         const msg = document.getElementById('pricingMsg'); if (msg) msg.textContent = 'Init failed: ' + e.message;
     }
@@ -8532,4 +8533,39 @@ window.pricingSetRate = pricingSetRate;
 window.pricingDeleteItem = pricingDeleteItem;
 window.pricingSetStoreOverride = pricingSetStoreOverride;
 window.pricingOpenCreate = pricingOpenCreate;
+
+async function docnumLoad() {
+    const tb = document.getElementById('docnumBody');
+    if (!tb) return;
+    try {
+        const rows = await fetch('/api/document-numbering', { headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') } }).then(r => r.json());
+        if (!Array.isArray(rows) || !rows.length) {
+            tb.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);">No schemes.</td></tr>';
+            return;
+        }
+        tb.innerHTML = rows.map(r => `<tr>
+            <td><strong>${r.doc_type}</strong></td>
+            <td>${r.basis}</td>
+            <td>${r.prefix || ''}</td>
+            <td>${r.suffix || ''}</td>
+            <td>${r.auto_length}</td>
+            <td>${r.next_seq}</td>
+            <td><button class="btn btn-outline btn-sm" onclick="docnumPreview('${r.doc_type}')">Preview</button></td>
+            <td>${r.is_active ? '✅' : '—'}</td>
+        </tr>`).join('');
+    } catch (e) {
+        tb.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);">Load failed: ' + e.message + '</td></tr>';
+    }
+}
+
+async function docnumPreview(docType) {
+    try {
+        const r = await fetch('/api/document-numbering/preview?doc_type=' + encodeURIComponent(docType), { headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') } }).then(x => x.json());
+        if (r.next_number) await showNotice({ title: docType + ' next number', message: r.next_number });
+        else await showNotice({ title: 'Preview', message: 'No scheme' });
+    } catch (e) {}
+}
+
+window.docnumLoad = docnumLoad;
+window.docnumPreview = docnumPreview;
 
