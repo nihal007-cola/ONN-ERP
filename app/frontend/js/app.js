@@ -5883,6 +5883,7 @@ document.addEventListener('DOMContentLoaded', function() {
             else if (savedModule === 'POS_GRN') posGrnInitPage();
             else if (savedModule === 'POS_RETURNS') posReturnInitPage();
             else if (savedModule === 'LABELS') labelPrintInitPage();
+            else if (savedModule === 'PRICING') pricingInitPage();
             else if (savedModule === 'REPORTS') refreshDashboard();
         }
     }
@@ -5958,6 +5959,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 posReturnInitPage();
             } else if (module === 'LABELS') {
                 labelPrintInitPage();
+            } else if (module === 'PRICING') {
+                pricingInitPage();
             }
 
             // Sync the mobile topbar title with the chosen module.
@@ -8428,3 +8431,105 @@ window.posGrnScan = posGrnScan;
 window.loadGrnHistory = loadGrnHistory;
 window.posReturnInitPage = posReturnInitPage;
 window.doPosReturn = doPosReturn;
+
+// ============ PRICING MODULE (Ginesys Price Lists) ============
+async function pricingInitPage() {
+    const sel = document.getElementById('pricingListSelect');
+    const storeSel = document.getElementById('pricingStoreSelect');
+    if (sel) sel.innerHTML = '<option>Loading…</option>';
+    try {
+        const lists = await fetch('/api/pricing/price-lists', { headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') } }).then(r => r.json());
+        if (sel) {
+            sel.innerHTML = (lists || []).map(l => `<option value="${l.id}">${l.name} (${l.price_type})</option>`).join('') || '<option value="">No price lists</option>';
+        }
+        if (storeSel && storeSel.options.length === 0) {
+            const stores = await fetch('/api/stores', { headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') } }).then(r => r.json()).catch(() => []);
+            storeSel.innerHTML = (stores || []).map(st => `<option value="${st.id}">${st.name} (${st.id})</option>`).join('');
+        }
+        await pricingLoadItems();
+    } catch (e) {
+        const msg = document.getElementById('pricingMsg'); if (msg) msg.textContent = 'Init failed: ' + e.message;
+    }
+}
+
+async function pricingLoadItems() {
+    const sel = document.getElementById('pricingListSelect');
+    const tb = document.getElementById('pricingItemsBody');
+    if (!sel || !sel.value) { if (tb) tb.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);">No price list selected.</td></tr>'; return; }
+    try {
+        const items = await fetch(`/api/pricing/price-lists/${sel.value}/items`, { headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') } }).then(r => r.json());
+        if (tb) {
+            tb.innerHTML = (items || []).map(i => `<tr>
+                <td>${i.master_fg_id}</td><td>${i.fg_code || '—'}</td><td>${i.design_name || '—'}</td><td>${i.color || '—'}</td>
+                <td>₹${Number(i.rate).toFixed(2)}</td>
+                <td><button class="btn btn-danger btn-sm" onclick="pricingDeleteItem(${i.master_fg_id})">×</button></td>
+            </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);">No items in this list.</td></tr>';
+        }
+    } catch (e) {
+        const msg = document.getElementById('pricingMsg'); if (msg) msg.textContent = 'Load failed: ' + e.message;
+    }
+}
+
+async function pricingSetRate() {
+    const sel = document.getElementById('pricingListSelect');
+    const fgId = parseInt(document.getElementById('pricingFgId').value);
+    const rate = parseFloat(document.getElementById('pricingRate').value);
+    const msg = document.getElementById('pricingMsg');
+    if (!sel || !sel.value || !fgId || isNaN(rate)) { if (msg) msg.textContent = 'Select list + enter MasterFG id + rate.'; return; }
+    try {
+        const r = await fetch(`/api/pricing/price-lists/${sel.value}/items`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + localStorage.getItem('access_token') },
+            body: JSON.stringify({ master_fg_id: fgId, rate }),
+        }).then(x => x.json());
+        if (r.success) { if (msg) msg.textContent = 'Rate set.'; pricingLoadItems(); }
+        else if (msg) msg.textContent = r.message || 'Failed.';
+    } catch (e) { if (msg) msg.textContent = 'Error: ' + e.message; }
+}
+
+async function pricingDeleteItem(masterFgId) {
+    const sel = document.getElementById('pricingListSelect');
+    if (!sel || !sel.value) return;
+    if (!(await askConfirm({ title: 'Remove Rate', message: 'Remove this rate from the price list?', confirmLabel: 'Remove' }))) return;
+    try {
+        await fetch(`/api/pricing/price-lists/${sel.value}/items/${masterFgId}`, {
+            method: 'DELETE', headers: { 'Authorization': 'Bearer ' + localStorage.getItem('access_token') },
+        });
+        pricingLoadItems();
+    } catch (e) {}
+}
+
+async function pricingSetStoreOverride() {
+    const store = document.getElementById('pricingStoreSelect')?.value;
+    const fgId = parseInt(document.getElementById('pricingSpoFgId').value);
+    const rate = parseFloat(document.getElementById('pricingSpoRate').value);
+    const msg = document.getElementById('pricingSpoMsg');
+    if (!store || !fgId || isNaN(rate)) { if (msg) msg.textContent = 'Select store + MasterFG id + rate.'; return; }
+    try {
+        const r = await fetch('/api/pricing/set-rate', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + localStorage.getItem('access_token') },
+            body: JSON.stringify({ master_fg_id: fgId, rate, store_id: store }),
+        }).then(x => x.json());
+        if (r.success) { if (msg) msg.textContent = 'Store override set.'; }
+        else if (msg) msg.textContent = r.message || 'Failed.';
+    } catch (e) { if (msg) msg.textContent = 'Error: ' + e.message; }
+}
+
+async function pricingOpenCreate() {
+    const name = await askText({ title: 'New Price List', message: 'Name (e.g. Retail, Wholesale)', label: 'Name', value: '', required: true });
+    if (!name) return;
+    try {
+        await fetch('/api/pricing/price-lists', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + localStorage.getItem('access_token') },
+            body: JSON.stringify({ name, price_type: name.toUpperCase().slice(0, 8) }),
+        });
+        pricingInitPage();
+    } catch (e) {}
+}
+
+window.pricingInitPage = pricingInitPage;
+window.pricingLoadItems = pricingLoadItems;
+window.pricingSetRate = pricingSetRate;
+window.pricingDeleteItem = pricingDeleteItem;
+window.pricingSetStoreOverride = pricingSetStoreOverride;
+window.pricingOpenCreate = pricingOpenCreate;
+

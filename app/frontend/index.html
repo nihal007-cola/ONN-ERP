@@ -303,6 +303,7 @@ details.nav-accordion .nav-subitems .nav-item {
                         <div class="nav-item" data-module="RM_INVENTORY"><i class="fas fa-warehouse"></i><span>RM Inventory</span><span class="badge-nav" id="rmCount">0</span></div>
                         <div class="nav-item" data-module="MASTER_FG"><i class="fas fa-puzzle-piece"></i><span>FG Templates</span></div>
                         <div class="nav-item" data-module="FG_INVENTORY"><i class="fas fa-warehouse"></i> <span>FG Inventory</span><span class="badge-nav" id="fgInvCount">0</span></div>
+                        <div class="nav-item" data-module="PRICING"><i class="fas fa-tags"></i><span>Pricing</span></div>
                     </div>
                 </details>
 
@@ -557,6 +558,67 @@ details.nav-accordion .nav-subitems .nav-item {
             </div>
 
             <!-- ===================== MASTER: FG TEMPLATES ===================== -->
+            <!-- PRICING: GINESYS PRICE LISTS -->
+            <div class="module-content" id="module-PRICING">
+                <div class="content-header">
+                    <h2><i class="fas fa-tags"></i> Pricing — Price Lists (RSP / WSP)</h2>
+                </div>
+                <div class="form-card" style="margin-bottom:16px;">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Price List</label>
+                            <select id="pricingListSelect" onchange="pricingLoadItems()"></select>
+                        </div>
+                        <div class="form-group" style="align-self:flex-end;">
+                            <button class="btn btn-outline" onclick="pricingOpenCreate()"><i class="fas fa-plus"></i> New Price List</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="form-card" style="margin-bottom:16px;">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Design+Colour (MasterFG id)</label>
+                            <input type="number" id="pricingFgId" placeholder="master_fg_id" min="1">
+                        </div>
+                        <div class="form-group">
+                            <label>Rate (₹)</label>
+                            <input type="number" id="pricingRate" step="0.01" min="0">
+                        </div>
+                        <div class="form-group" style="align-self:flex-end;">
+                            <button class="btn btn-primary" onclick="pricingSetRate()"><i class="fas fa-save"></i> Set Rate</button>
+                        </div>
+                    </div>
+                    <div id="pricingMsg" style="font-size:13px;color:#f59e0b;min-height:18px;"></div>
+                </div>
+                <div class="table-wrap" style="margin-bottom:16px;">
+                    <table class="data-table">
+                        <thead><tr><th>MasterFG id</th><th>FG Code</th><th>Design</th><th>Color</th><th>Rate</th><th>Action</th></tr></thead>
+                        <tbody id="pricingItemsBody"><tr><td colspan="6" style="text-align:center;color:var(--text-muted);">Select a price list.</td></tr></tbody>
+                    </table>
+                </div>
+                <div class="form-card">
+                    <h3 style="margin:0 0 8px;font-size:14px;">Store Price Override</h3>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Store</label>
+                            <select id="pricingStoreSelect"></select>
+                        </div>
+                        <div class="form-group">
+                            <label>MasterFG id</label>
+                            <input type="number" id="pricingSpoFgId" min="1">
+                        </div>
+                        <div class="form-group">
+                            <label>Override Rate (₹)</label>
+                            <input type="number" id="pricingSpoRate" step="0.01" min="0">
+                        </div>
+                        <div class="form-group" style="align-self:flex-end;">
+                            <button class="btn btn-primary" onclick="pricingSetStoreOverride()"><i class="fas fa-save"></i> Set Override</button>
+                        </div>
+                    </div>
+                    <div id="pricingSpoMsg" style="font-size:13px;color:#f59e0b;min-height:18px;"></div>
+                </div>
+            </div>
+
             <div class="module-content" id="module-MASTER_FG">
                 <div class="content-header">
                     <h2><i class="fas fa-puzzle-piece"></i> FG Templates</h2>
@@ -2124,7 +2186,7 @@ details.nav-accordion .nav-subitems .nav-item {
 
     <!-- Scripts -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-    <script src="/static/js/app.js?v=62"></script>
+    <script src="/static/js/app.js?v=63"></script>
     <script>
         function logout() {
             localStorage.removeItem("access_token");
