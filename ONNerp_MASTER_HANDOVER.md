@@ -686,3 +686,98 @@ Purchase + POS (business side, non-manufacturing) must be **Ginesys-equivalent**
 - **Confirm understanding before code changes.**
 - **Final UI testing is done once the build is complete — part-wise, in batches.** Per-step verification is programmatic only (curl/python/node --check); no mid-build browser verification.
 - No browser `prompt()`/`alert()`; never `docker compose down -v`; bump cache-busters (`app.js?v=N`, `pos.js?v=N`) on frontend edits; commit + push after each verified step.
+
+---
+
+## 20. NUMBERED MASTER BUILD PLAN — GINESYS-PARITY PURCHASE + POS (2026-12-18)
+Status legend: ⬜ not started · 🟡 in progress · ✅ done. **Session change safe:** resume at the first non-✅ step. Assistant decides order within a phase; never asks user "which first".
+
+### PHASE 1 — PRICING (Ginesys Price List model; retires MasterFG.retail_price shortcut)
+- P1.1 ⬜ Schema: `price_lists` (id, business_id, name, price_type RSP|WSP|MRP|STANDARD|EFFECTIVE|FIFO, factor_pct, include_tax, round_off UPPER|LOWER|ROUND, is_active) — model + DB.
+- P1.2 ⬜ Schema: `price_list_items` (price_list_id, master_fg_id, rate, fixed_price, effective_from, effective_to) — model + DB.
+- P1.3 ⬜ Schema: `master_data.price_list_id` (buyer party → assigned price list) — model + DB.
+- P1.4 ⬜ Schema: `store_price_overrides` (store_id, master_fg_id, rate) — model + DB.
+- P1.5 ⬜ Seed default price lists per tenant: `RSP` (Retail Sale Price) + `WSP` (Wholesale Price).
+- P1.6 ⬜ API: price_lists CRUD; price_list_items CRUD; set-rate-in-list endpoint (RSP/WSP per design+colour).
+- P1.7 ⬜ API: party → price_list assignment (master_data CRUD update).
+- P1.8 ⬜ API: store_price_overrides CRUD; POS/quote/discount resolve store override first, then RSP list.
+- P1.9 ⬜ Replace retail gate: transfer-out/dispatch require RSP price list rate for design+colour (retire `MasterFG.retail_price` shortcut; keep column deprecated).
+- P1.10 ⬜ Resolve B2B rate from buyer party's assigned price list (WSP) in quote/dispatch.
+- P1.11 ⬜ Frontend: Price List management UI (list, create, items grid, party assignment, store override) + Set Price action in FG Inventory.
+- P1.12 ⬜ Commit/push Phase 1.
+
+### PHASE 2 — DOCUMENT NUMBERING SCHEME
+- DN2.1 ⬜ Schema: `document_numbering` (business_id, doc_type INVOICE|CHALLAN|GRN|PO|CN, basis SITE|ORG|ORG_GROUP, site_id, prefix, suffix, auto_length, next_seq).
+- DN2.2 ⬜ Seed default schemes per tenant (INVOICE/CHALLAN/GRN/PO/CN, supplier/tenant series — no buyer reference).
+- DN2.3 ⬜ Number generator util `next_doc_number(db, business_id, doc_type, site_id)` used by all docs.
+- DN2.4 ⬜ Wire into POS sale invoice no (`{store}/{FY}/{seq}` replaced by scheme), returns credit note, purchase PO, GRN, challan.
+- DN2.5 ⬜ API: document_numbering CRUD + preview-next-number.
+- DN2.6 ⬜ Frontend: Document Numbering settings UI.
+- DN2.7 ⬜ Commit/push Phase 2.
+
+### PHASE 3 — PROCUREMENT FULL CYCLE (Purchase (FG) + RM)
+- PR3.1 ⬜ Schema: `purchase_indents` (+ lines) — Indent → PO workflow.
+- PR3.2 ⬜ Schema: `vendor_rate_contracts` (vendor, item, rate, valid_from, valid_to).
+- PR3.3 ⬜ Schema: `landed_costs` (grn_ref, freight, duty, handling, allocation method, allocated per item).
+- PR3.4 ⬜ Schema: `purchase_returns` (+ lines, debit note no) linked to GRN.
+- PR3.5 ⬜ Schema: `accounts_payable` (vendor, invoice_ref, amount, due_date, paid, ageing buckets).
+- PR3.6 ⬜ API: Indent CRUD → convert to PO; approval workflow.
+- PR3.7 ⬜ API: Vendor rate contracts CRUD; auto-fill PO rate from contract.
+- PR3.8 ⬜ API: GRN with landed cost allocation → item cost updated (ERPNext Purchase Receipt carries landed cost).
+- PR3.9 ⬜ API: Purchase return + debit note (ERPNext Purchase Return / Debit Note).
+- PR3.10 ⬜ API: Accounts Payable list + ageing + payment scheduling.
+- PR3.11 ⬜ Purchase (FG) UI tab: Vendor PO create/list + GRN with optional bin/rack + unified party modal (FG_SUPPLIER); Indent UI; rate contract UI; landed cost UI; returns UI; AP ageing UI.
+- PR3.12 ⬜ Procurement COGS → P&L reconciliation.
+- PR3.13 ⬜ Commit/push Phase 3.
+
+### PHASE 4 — POS FULL (Ginesys parity)
+- PO4.1 ⬜ Promotions engine schema: `pos_promotions` extended (BOGO, buy-X-get-Y, category %, slab, coupon, date-windowed, store-specific, customer-segment).
+- PO4.2 ⬜ Promotions engine evaluator (auto-applied at quote/sale; stacking rules).
+- PO4.3 ⬜ Manual discount with OTP approval (discount request → manager OTP → apply; schema + API).
+- PO4.4 ⬜ Layaways (schema `pos_layaways`, reserve + partial payment + final invoice API).
+- PO4.5 ⬜ Store petty expenses (schema `pos_petty_expenses`, till expense entry + cash reconciliation API).
+- PO4.6 ⬜ Gift vouchers full (partial redeem done; add expiry, third-party e-GV fields).
+- PO4.7 ⬜ Cash management: denomination count, X/Z report (extend shift report), cash difference.
+- PO4.8 ⬜ Returns/exchange: exchange flow on top of credit note.
+- PO4.9 ⬜ POS order management: order list, layaway list, hold/resume bill.
+- PO4.10 ⬜ POS UI: promotions display, discount OTP, layaways, petty expenses, voucher redeem, cash denom, exchange, order list.
+- PO4.11 ⬜ Commit/push Phase 4.
+
+### PHASE 5 — e-INVOICING / e-WAY BILL
+- EW5.1 ⬜ e-invoice IRN schema on POSOrder + dispatch (already stubbed einvoice_irn/QR) — IRP push client (stub until creds).
+- EW5.2 ⬜ e-way bill schema + client stub for B2B dispatch (value > ₹50,000).
+- EW5.3 ⬜ Invoice QR + IRN printed on receipt/PDF.
+- EW5.4 ⬜ Commit/push Phase 5.
+
+### PHASE 6 — WMS BIN-LEVEL + OMNICHANNEL
+- WMS6.1 ⬜ `bin_locations` master (store → rack → bin); link `fg_units.bin_location`.
+- WMS6.2 ⬜ Reserve inventory against orders; pick-list / count flows.
+- WMS6.3 ⬜ Ship-from-store API + UI.
+- WMS6.4 ⬜ Marketplace order intake (Amazon/Flipkart/Myntra/Shopify — order intake schema + API).
+- WMS6.5 ⬜ Unified inventory across ERP/POS/WMS; auto-reconcile inter-branch movements.
+- WMS6.6 ⬜ Commit/push Phase 6.
+
+### PHASE 7 — FG DISPATCH REWORK (B2B)
+- FD7.1 ⬜ `get_dispatch_data` → size-matrix (rows design+colour, cols sizes, cells = PO remaining per size).
+- FD7.2 ⬜ `dispatch_fg_bulk` → per-size dispatch + auto-pick fg_units by design+colour+size from godown.
+- FD7.3 ⬜ Unit status → `DISPATCHED` (new status distinct from retail SOLD).
+- FD7.4 ⬜ Auto invoice + challan numbers from Document Numbering Scheme.
+- FD7.5 ⬜ GST invoice (bulk matrix) using buyer party WSP price list; CGST/SGST intra vs IGST inter (buyer state vs tenant state); buyer GSTIN + place_of_supply.
+- FD7.6 ⬜ Ginesys two-step: Delivery Challan first → Sales Invoice from challan.
+- FD7.7 ⬜ ERPNext Sales Invoice push (submitted, HSN, tax template, buyer party).
+- FD7.8 ⬜ Frontend: dispatch size-matrix UI (auto-pick, no scan).
+- FD7.9 ⬜ Commit/push Phase 7.
+
+### PHASE 8 — TIE-IN: MANUFACTURING + CUSTOMER INFO
+- MT8.1 ⬜ `master_data.state` (buyer state for GST) + customer **name + mobile** fields on party master, POS capture, invoices, receipt.
+- MT8.2 ⬜ FG inspection per-size UI (presented/inspected per size, bin/rack input) — consume Option A backend.
+- MT8.3 ⬜ FG Inventory per-size display + Set Price action (RSP/WSP) wired to price lists.
+- MT8.4 ⬜ Manufacturing 10-stage → business pipeline tie-in (FG inventory, size-matrix dispatch, price lists, document numbering).
+- MT8.5 ⬜ Commit/push Phase 8.
+
+### PHASE 9 — FINAL VERIFICATION (batched, part-wise — locked rule)
+- VF9.1 ⬜ Part-wise programmatic + API verification of all phases.
+- VF9.2 ⬜ Batched UI verification (all screens in batches).
+- VF9.3 ⬜ Walk a buyer order through all 10 manufacturing stages → verify per-size FG inspection → FGUnit.size/bin_location mint → dispatch matrix.
+- VF9.4 ⬜ Full Ginesys-parity smoke test (procurement → pricing → POS → dispatch → reports).
+- VF9.5 ⬜ Final handover update + **final confirmation → git it** (final commit/push at build completion).
