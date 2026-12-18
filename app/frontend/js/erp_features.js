@@ -246,6 +246,100 @@
     } catch (e) { alert('Error: ' + e.message); }
   };
 
+  // ============ WMS: BINS ============
+  FE.initWmsBins = async function () {
+    body('WMS_BINS', `<div data-feature-body>Loading…</div>`);
+    try {
+      const bins = await api('/bins');
+      const rows = (bins || []).map(b => `<tr><td>${b.id}</td><td>${esc(b.store_id)}</td><td>${esc(b.label)}</td><td>${esc(b.zone || '')}</td><td>${b.unit_count ?? 0}</td></tr>`).join('');
+      body('WMS_BINS', `<div data-feature-body>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px;">
+          <div class="form-group"><label>Store</label><input id="feBinStore" placeholder="ST-RETAIL-01"></div>
+          <div class="form-group"><label>Rack</label><input id="feBinRack" placeholder="R3"></div>
+          <div class="form-group"><label>Bin</label><input id="feBinBin" placeholder="B02"></div>
+          <div class="form-group"><label>Zone</label><input id="feBinZone" placeholder="AISLE-A"></div>
+          <button class="btn btn-primary" onclick="ERPFeature.createBin()">Create Bin</button>
+          <button class="btn btn-outline" onclick="ERPFeature.initWmsBins()">Refresh</button>
+        </div>
+        <div id="feBinOut" style="color:#f59e0b;font-size:13px;margin-bottom:8px;"></div>
+        <table class="data-table"><thead><tr><th>ID</th><th>Store</th><th>Label</th><th>Zone</th><th>Units</th></tr></thead><tbody>${rows || '<tr><td colspan="5" style="text-align:center;color:#8b949e;">No bins.</td></tr>'}</tbody></table></div>`);
+    } catch (e) { body('WMS_BINS', `<div data-feature-body>Error: ${esc(e.message)}</div>`); }
+  };
+  FE.createBin = async function () {
+    try {
+      const r = await api('/bins', { method: 'POST', body: JSON.stringify({ store_id: $('feBinStore').value, rack_code: $('feBinRack').value, bin_code: $('feBinBin').value || null, zone: $('feBinZone').value || null }) });
+      $('feBinOut').textContent = 'Bin ' + r.bin.label + ' created'; await FE.initWmsBins();
+    } catch (e) { $('feBinOut').textContent = 'Error: ' + e.message; }
+  };
+
+  // ============ WMS: PICK LIST ============
+  FE.initWmsPick = async function () {
+    body('WMS_PICK', `<div data-feature-body>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px;">
+        <div class="form-group"><label>Store</label><input id="fePickStore" placeholder="ST-RETAIL-01"></div>
+        <div class="form-group"><label>Ref type</label><select id="fePickType"><option>ORDER</option><option>B2B_DISPATCH</option><option>TRANSFER</option></select></div>
+        <div class="form-group"><label>Ref id</label><input id="fePickRef" placeholder="ORDER-42"></div>
+        <button class="btn btn-primary" onclick="ERPFeature.buildPickList()">Build Pick List</button>
+      </div>
+      <div id="fePickOut" style="font-size:13px;"></div></div>`);
+  };
+  FE.buildPickList = async function () {
+    try {
+      const r = await api('/wms/pick-list', { method: 'POST', body: JSON.stringify({ store_id: $('fePickStore').value, reference_type: $('fePickType').value, reference_id: $('fePickRef').value || null }) });
+      let html = 'Total: ' + r.total + '<br>';
+      (r.bins || []).forEach(b => { html += '<b>' + esc(b.bin_label) + '</b> (' + b.count + '): ' + b.units.map(u => esc(u.barcode)).join(', ') + '<br>'; });
+      $('fePickOut').innerHTML = html || 'No reserved units.';
+    } catch (e) { $('fePickOut').textContent = 'Error: ' + e.message; }
+  };
+
+  // ============ WMS: CYCLE COUNT ============
+  FE.initWmsCycle = async function () {
+    body('WMS_CYCLE', `<div data-feature-body>Loading…</div>`);
+    try {
+      const rows = await api('/wms/cycle-counts');
+      const tbl = (rows || []).map(c => `<tr><td>${c.id}</td><td>${esc(c.store_id)}</td><td>${esc(c.bin_label || '(store)')}</td><td>${c.status}</td><td>${c.expected_total}</td><td>${c.counted_total}</td><td>${c.variance_total}</td></tr>`).join('');
+      body('WMS_CYCLE', `<div data-feature-body>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px;">
+          <div class="form-group"><label>Store</label><input id="feCcStore" placeholder="ST-RETAIL-01"></div>
+          <div class="form-group"><label>Bin (optional)</label><input id="feCcBin" placeholder="R3-B02"></div>
+          <button class="btn btn-primary" onclick="ERPFeature.startCycleCount()">Start Count</button>
+          <button class="btn btn-outline" onclick="ERPFeature.initWmsCycle()">Refresh</button>
+        </div>
+        <div id="feCcOut" style="color:#f59e0b;font-size:13px;margin-bottom:8px;"></div>
+        <table class="data-table"><thead><tr><th>ID</th><th>Store</th><th>Bin</th><th>Status</th><th>Expected</th><th>Counted</th><th>Variance</th></tr></thead><tbody>${tbl || '<tr><td colspan="7" style="text-align:center;color:#8b949e;">No cycle counts.</td></tr>'}</tbody></table></div>`);
+    } catch (e) { body('WMS_CYCLE', `<div data-feature-body>Error: ${esc(e.message)}</div>`); }
+  };
+  FE.startCycleCount = async function () {
+    try {
+      const r = await api('/wms/cycle-counts', { method: 'POST', body: JSON.stringify({ store_id: $('feCcStore').value, bin_label: $('feCcBin').value || null }) });
+      $('feCcOut').textContent = 'Cycle count #' + r.cycle_count_id + ' started (expected ' + r.expected_total + ')'; await FE.initWmsCycle();
+    } catch (e) { $('feCcOut').textContent = 'Error: ' + e.message; }
+  };
+
+  // ============ WMS: RECONCILE ============
+  FE.initWmsReconcile = async function () {
+    body('WMS_RECONCILE', `<div data-feature-body>Loading…</div>`);
+    try {
+      const inv = await api('/wms/unified-inventory');
+      const stale = await api('/wms/stale-transfers?hours=1');
+      let invRows = (inv.rows || []).map(r => `<tr><td>${esc(r.sku)}</td><td>${esc(r.store_id || 'GODOWN')}</td><td>${r.IN_STOCK}</td><td>${r.RESERVED}</td><td>${r.SOLD}</td><td>${r.total}</td></tr>`).join('');
+      let stRows = (stale.stale || []).map(s => `<tr><td>${s.transfer_id}</td><td>${esc(s.barcode)}</td><td>${esc(s.from_store_id)}→${esc(s.to_store_id)}</td><td>${esc(s.unit_status || '')}</td></tr>`).join('');
+      body('WMS_RECONCILE', `<div data-feature-body>
+        <div style="margin-bottom:8px;"><button class="btn btn-primary" onclick="ERPFeature.runReconcile()">Run Reconcile (fix stuck IN_TRANSIT)</button> <button class="btn btn-outline" onclick="ERPFeature.initWmsReconcile()">Refresh</button></div>
+        <div id="feRecOut" style="color:#f59e0b;font-size:13px;margin-bottom:10px;"></div>
+        <b>Unified Inventory</b>
+        <table class="data-table"><thead><tr><th>SKU</th><th>Store</th><th>IN_STOCK</th><th>RESERVED</th><th>SOLD</th><th>Total</th></tr></thead><tbody>${invRows || '<tr><td colspan="6" style="text-align:center;color:#8b949e;">—</td></tr>'}</tbody></table>
+        <b style="display:block;margin-top:12px;">Stale Transfers (&gt;1h)</b>
+        <table class="data-table"><thead><tr><th>Transfer</th><th>Barcode</th><th>From→To</th><th>Unit Status</th></tr></thead><tbody>${stRows || '<tr><td colspan="4" style="text-align:center;color:#8b949e;">None</td></tr>'}</tbody></table></div>`);
+    } catch (e) { body('WMS_RECONCILE', `<div data-feature-body>Error: ${esc(e.message)}</div>`); }
+  };
+  FE.runReconcile = async function () {
+    try {
+      const r = await api('/wms/reconcile', { method: 'POST', body: JSON.stringify({ fix: true }) });
+      $('feRecOut').textContent = 'Fixed ' + r.fixed_count + ' of ' + r.stale_count + ' stale transfers'; await FE.initWmsReconcile();
+    } catch (e) { $('feRecOut').textContent = 'Error: ' + e.message; }
+  };
+
   // ---------- dispatcher ----------
   FE.init = function (module) {
     if (module === 'PURCHASE_VENDOR_PO') return FE.initPurchaseVendorPO();
@@ -253,6 +347,10 @@
     if (['PROCUREMENT_INDENTS', 'PROCUREMENT_RATES', 'PROCUREMENT_RETURNS', 'PROCUREMENT_AP'].includes(module)) return FE.initProcurement(module);
     if (module === 'PRICE_LISTS') return FE.initPriceLists();
     if (module === 'DOC_NUMBERING') return FE.initDocNumbering();
+    if (module === 'WMS_BINS') return FE.initWmsBins();
+    if (module === 'WMS_PICK') return FE.initWmsPick();
+    if (module === 'WMS_CYCLE') return FE.initWmsCycle();
+    if (module === 'WMS_RECONCILE') return FE.initWmsReconcile();
     // other module handlers added in later steps
     return null;
   };

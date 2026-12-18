@@ -346,6 +346,21 @@ details.nav-accordion .nav-subitems .nav-item {
                     </div>
                 </details>
 
+                <!-- WMS -->
+                <details class="nav-accordion">
+                    <summary class="nav-item">
+                        <i class="fas fa-warehouse"></i>
+                        <span>WMS</span>
+                        <i class="fas fa-chevron-down mfg-chevron"></i>
+                    </summary>
+                    <div class="nav-subitems">
+                        <div class="nav-item" data-module="WMS_BINS"><i class="fas fa-th"></i> <span>Bin Locations</span></div>
+                        <div class="nav-item" data-module="WMS_PICK"><i class="fas fa-clipboard-check"></i> <span>Pick List</span></div>
+                        <div class="nav-item" data-module="WMS_CYCLE"><i class="fas fa-calculator"></i> <span>Cycle Count</span></div>
+                        <div class="nav-item" data-module="WMS_RECONCILE"><i class="fas fa-balance-scale"></i> <span>Reconcile</span></div>
+                    </div>
+                </details>
+
                 <!-- Retail -->
                 <details class="nav-accordion">
                     <summary class="nav-item">
@@ -1214,6 +1229,10 @@ details.nav-accordion .nav-subitems .nav-item {
             <div class="module-content" id="module-PROCUREMENT_AP"><div data-feature-body></div></div>
             <div class="module-content" id="module-PRICE_LISTS"><div class="content-header"><h2><i class="fas fa-tags"></i> Price Lists</h2></div><div data-feature-body></div></div>
             <div class="module-content" id="module-DOC_NUMBERING"><div class="content-header"><h2><i class="fas fa-hashtag"></i> Document Numbering</h2></div><div data-feature-body></div></div>
+            <div class="module-content" id="module-WMS_BINS"><div class="content-header"><h2><i class="fas fa-th"></i> WMS — Bin Locations</h2></div><div data-feature-body></div></div>
+            <div class="module-content" id="module-WMS_PICK"><div class="content-header"><h2><i class="fas fa-clipboard-check"></i> WMS — Pick List</h2></div><div data-feature-body></div></div>
+            <div class="module-content" id="module-WMS_CYCLE"><div class="content-header"><h2><i class="fas fa-calculator"></i> WMS — Cycle Count</h2></div><div data-feature-body></div></div>
+            <div class="module-content" id="module-WMS_RECONCILE"><div class="content-header"><h2><i class="fas fa-balance-scale"></i> WMS — Reconcile &amp; Unified Inventory</h2></div><div data-feature-body></div></div>
 </main>
     </div>
 
@@ -2213,7 +2232,7 @@ details.nav-accordion .nav-subitems .nav-item {
     <!-- Scripts -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script src="/static/js/app.js?v=66"></script>
-    <script src="/static/js/erp_features.js?v=3"></script>
+    <script src="/static/js/erp_features.js?v=4"></script>
     <script>
         function logout() {
             localStorage.removeItem("access_token");
