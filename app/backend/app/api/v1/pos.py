@@ -634,6 +634,18 @@ def pos_sale(body: SaleIn, db: Session = Depends(get_db), user: User = Depends(g
     except Exception as e:
         print("ERPNext Sales Invoice push failed:", str(e)[:300])
 
+    # Phase 5 — auto e-invoice IRN when enabled (stub until real IRP creds)
+    try:
+        from ...core.einvoice import get_einvoice_config, generate_irn
+        _einv_cfg = get_einvoice_config(db, business_id)
+        if _einv_cfg.get("enabled"):
+            _fields = generate_irn(order)
+            for _k, _v in _fields.items():
+                setattr(order, _k, _v)
+            db.commit()
+    except Exception as _e:
+        print("e-invoice generate error:", str(_e)[:200])
+
     biz = db.query(Business).filter(Business.id == business_id).first()
     tenant_block = {
         "id": business_id,
@@ -667,6 +679,12 @@ def pos_sale(body: SaleIn, db: Session = Depends(get_db), user: User = Depends(g
         "total": b["grand_total"], "taxable": b["taxable_value"],
         "cgst": b["cgst_total"], "sgst": b["sgst_total"], "igst": b["igst_total"],
         "round_off": b["round_off"], "erpnext_invoice": order.erpnext_invoice,
+        "einvoice": {
+            "irn": order.einvoice_irn, "qr": order.einvoice_qr,
+            "status": order.einvoice_status,
+            "ack_no": order.einvoice_ack_no,
+            "ack_date": order.einvoice_ack_date.isoformat() if order.einvoice_ack_date else None,
+        },
         "discount_total": b["discount_total"],
         "lines": b["lines"],
         "tenders": tenders_list,

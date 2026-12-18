@@ -31,6 +31,21 @@ class POSSession(Base):
     cash_difference_reason = Column(Text, nullable=True)
 
 
+class EWayBill(Base):
+    __tablename__ = "eway_bills"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), index=True, nullable=False)
+    pos_order_id = Column(Integer, ForeignKey("pos_orders.id"), nullable=True, index=True)
+    dispatch_ref = Column(String(120), nullable=True)  # B2B dispatch reference (Phase 7)
+    eway_number = Column(String(60), nullable=True)
+    eway_date = Column(DateTime, server_default=func.now())
+    valid_until = Column(DateTime, nullable=True)
+    status = Column(String(20), default="GENERATED")  # GENERATED | CANCELLED | EXPIRED
+    payload_json = Column(Text, nullable=True)
+    generated_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+
 class POSHeldBill(Base):
     __tablename__ = "pos_held_bills"
     id = Column(Integer, primary_key=True, autoincrement=True)
@@ -93,6 +108,9 @@ class POSOrder(Base):
     loyalty_points_earned = Column(Integer, default=0)
     einvoice_irn = Column(String(120), nullable=True)
     einvoice_qr = Column(Text, nullable=True)
+    einvoice_status = Column(String(20), nullable=True)      # STUB | GENERATED | CANCELLED | FAILED
+    einvoice_ack_no = Column(String(60), nullable=True)
+    einvoice_ack_date = Column(DateTime, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
 
 

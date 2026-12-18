@@ -86,6 +86,11 @@ def get_order(order_id: int, db: Session = Depends(get_db), business_id: str = D
     out["round_off"] = float(o.round_off or 0)
     out["customer_gstin"] = o.customer_gstin
     out["customer_state"] = o.customer_state
+    out["einvoice_irn"] = o.einvoice_irn
+    out["einvoice_qr"] = o.einvoice_qr
+    out["einvoice_status"] = o.einvoice_status
+    out["einvoice_ack_no"] = o.einvoice_ack_no
+    out["einvoice_ack_date"] = o.einvoice_ack_date.isoformat() if o.einvoice_ack_date else None
     try:
         out["tenders"] = json.loads(o.tenders_json or "[]")
     except Exception:

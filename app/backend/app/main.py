@@ -11,7 +11,7 @@ from .security.auth import router as auth_router
 from .api.v1 import (
     businesses, users, master_data, master_inventory, buyer_order, bom,
     costing_approval, rm_order, rm_inspection, grn, issue_rm,
-    internal_fg_order, fg_inspection, fg_inventory, reports, utils, google_sheets, pos, purchase, labels, pos_extras, pos_reports, pricing, docnum, procurement, discount_approval, layaway, petty_expense, pos_orders,
+    internal_fg_order, fg_inspection, fg_inventory, reports, utils, google_sheets, pos, purchase, labels, pos_extras, pos_reports, pricing, docnum, procurement, discount_approval, layaway, petty_expense, pos_orders, einvoice,
 )
 
 app = FastAPI(title=settings.app_name, version="1.0.0")
@@ -38,6 +38,7 @@ app.include_router(discount_approval.router)  # already declares /api in its own
 app.include_router(layaway.router)  # already declares /api in its own prefix
 app.include_router(petty_expense.router)  # already declares /api in its own prefix
 app.include_router(pos_orders.router)  # already declares /api in its own prefix
+app.include_router(einvoice.router)  # already declares /api in its own prefix
 app.include_router(pricing.router)  # already declares /api in its own prefix
 app.include_router(docnum.router)  # already declares /api in its own prefix
 app.include_router(procurement.router)  # already declares /api in its own prefix
