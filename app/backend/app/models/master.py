@@ -201,3 +201,26 @@ class StorePriceOverride(Base):
     __table_args__ = (
         UniqueConstraint('store_id', 'master_fg_id', name='uq_spo_store_fg'),
     )
+
+# ==============================================================
+# DOCUMENT NUMBERING SCHEME (Phase 2)
+# ==============================================================
+class DocumentNumbering(Base):
+    __tablename__ = "document_numbering"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), nullable=False, index=True)
+    doc_type = Column(String(20), nullable=False, index=True)  # INVOICE | CHALLAN | GRN | PO | CN
+    basis = Column(String(20), nullable=False, default="SITE")  # SITE | ORG | ORG_GROUP
+    site_id = Column(String(50), nullable=True)  # store/site id when basis=SITE
+    prefix = Column(String(50), nullable=True, default="")
+    suffix = Column(String(50), nullable=True, default="")
+    auto_length = Column(Integer, nullable=False, default=4)
+    next_seq = Column(Integer, nullable=False, default=1)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, onupdate=func.now())
+
+    __table_args__ = (
+        UniqueConstraint('business_id', 'doc_type', 'site_id', name='uq_docnum_biz_type_site'),
+        Index('idx_docnum_type', 'doc_type'),
+    )
