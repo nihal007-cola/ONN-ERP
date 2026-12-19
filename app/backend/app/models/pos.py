@@ -95,10 +95,18 @@ class MarketplaceOrder(Base):
     buyer_state = Column(String(50), nullable=True)
     buyer_gstin = Column(String(50), nullable=True)
     total_amount = Column(Numeric(12, 2), default=0)
-    status = Column(String(20), default="NEW")  # NEW | PROCESSING | FULFILLED | CANCELLED
+    status = Column(String(20), default="NEW")  # NEW | CONFIRMED | ALLOCATED | PICKED | PACKED | SHIPPED | DELIVERED | CANCELLED | RETURNED | RTO
     raw_payload = Column(Text, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
     processed_at = Column(DateTime, nullable=True)
+    # OMS-1/4/5 — order-level code + document/courier fields
+    order_barcode = Column(String(120), nullable=True)   # order-level scannable ref
+    order_qr = Column(String(255), nullable=True)         # order-level QR payload / value
+    channel_charges = Column(Numeric(12, 2), default=0)   # marketplace fees/charges
+    payment_status = Column(String(20), default="PENDING")  # PENDING | PAID | SETTLED | REFUNDED
+    awb = Column(String(80), nullable=True)               # courier AWB / tracking number
+    courier_name = Column(String(80), nullable=True)
+    allocated_store_id = Column(String(50), nullable=True)  # fulfilling store/godown
 
 
 class MarketplaceOrderLine(Base):
