@@ -365,6 +365,24 @@ details.nav-accordion .nav-subitems .nav-item {
                     </div>
                 </details>
 
+                <!-- Omnichannel (OMS) -->
+                <details class="nav-accordion">
+                    <summary class="nav-item">
+                        <i class="fas fa-globe"></i>
+                        <span>Omnichannel (OMS)</span>
+                        <i class="fas fa-chevron-down mfg-chevron"></i>
+                    </summary>
+                    <div class="nav-subitems">
+                        <div class="nav-item" data-module="OMS_ORDERS"><i class="fas fa-shopping-bag"></i> <span>OMS Orders</span></div>
+                        <div class="nav-item" data-module="OMS_ROUTING"><i class="fas fa-route"></i> <span>Routing Rules</span></div>
+                        <div class="nav-item" data-module="OMS_CONNECTORS"><i class="fas fa-plug"></i> <span>Connectors</span></div>
+                        <div class="nav-item" data-module="OMS_COURIERS"><i class="fas fa-truck"></i> <span>Couriers</span></div>
+                        <div class="nav-item" data-module="OMS_RETURNS"><i class="fas fa-undo"></i> <span>Returns</span></div>
+                        <div class="nav-item" data-module="OMS_RECONCILIATION"><i class="fas fa-balance-scale"></i> <span>Reconciliation</span></div>
+                        <div class="nav-item" data-module="OMS_REPORTS"><i class="fas fa-chart-line"></i> <span>OMS Reports</span></div>
+                    </div>
+                </details>
+
                 <!-- Retail -->
                 <details class="nav-accordion">
                     <summary class="nav-item">
@@ -1241,6 +1259,13 @@ details.nav-accordion .nav-subitems .nav-item {
             <div class="module-content" id="module-EINVOICE_CONFIG"><div class="content-header"><h2><i class="fas fa-file-invoice"></i> e-Invoice / e-Way Bill Config</h2></div><div data-feature-body></div></div>
             <div class="module-content" id="module-MARKETPLACE_INTAKE"><div class="content-header"><h2><i class="fas fa-shopping-cart"></i> Marketplace Order Intake</h2></div><div data-feature-body></div></div>
             <div class="module-content" id="module-SHIP_FROM_STORE"><div class="content-header"><h2><i class="fas fa-shipping-fast"></i> Ship-from-Store</h2></div><div data-feature-body></div></div>
+            <div class="module-content" id="module-OMS_ORDERS"><div class="content-header"><h2><i class="fas fa-shopping-bag"></i> OMS Orders</h2></div><div data-feature-body></div></div>
+            <div class="module-content" id="module-OMS_ROUTING"><div class="content-header"><h2><i class="fas fa-route"></i> OMS Routing Rules</h2></div><div data-feature-body></div></div>
+            <div class="module-content" id="module-OMS_CONNECTORS"><div class="content-header"><h2><i class="fas fa-plug"></i> OMS Connectors</h2></div><div data-feature-body></div></div>
+            <div class="module-content" id="module-OMS_COURIERS"><div class="content-header"><h2><i class="fas fa-truck"></i> OMS Couriers</h2></div><div data-feature-body></div></div>
+            <div class="module-content" id="module-OMS_RETURNS"><div class="content-header"><h2><i class="fas fa-undo"></i> OMS Returns</h2></div><div data-feature-body></div></div>
+            <div class="module-content" id="module-OMS_RECONCILIATION"><div class="content-header"><h2><i class="fas fa-balance-scale"></i> OMS Reconciliation</h2></div><div data-feature-body></div></div>
+            <div class="module-content" id="module-OMS_REPORTS"><div class="content-header"><h2><i class="fas fa-chart-line"></i> OMS Reports</h2></div><div data-feature-body></div></div>
 </main>
     </div>
 
@@ -2240,7 +2265,7 @@ details.nav-accordion .nav-subitems .nav-item {
     <!-- Scripts -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script src="/static/js/app.js?v=67"></script>
-    <script src="/static/js/erp_features.js?v=6"></script>
+    <script src="/static/js/erp_features.js?v=7"></script>
     <script>
         function logout() {
             localStorage.removeItem("access_token");
