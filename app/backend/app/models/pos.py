@@ -143,6 +143,49 @@ class ShipRequest(Base):
     shipped_at = Column(DateTime, nullable=True)
 
 
+class OMSChannelConnector(Base):
+    __tablename__ = "oms_channel_connectors"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), index=True, nullable=False)
+    channel = Column(String(30), nullable=False)          # SHOPIFY | FLIPKART | AMAZON | MYNTRA | ...
+    display_name = Column(String(120), nullable=True)
+    credentials_json = Column(Text, nullable=True)         # per-tenant creds (never committed)
+    is_active = Column(Boolean, default=False)
+    cursor = Column(String(80), nullable=True)             # last synced marker (order id/time)
+    last_sync_at = Column(DateTime, nullable=True)
+    last_sync_status = Column(String(20), nullable=True)   # OK | FAILED | NOT_CONFIGURED
+    last_sync_count = Column(Integer, default=0)
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class OMSConnectorSyncLog(Base):
+    __tablename__ = "oms_connector_sync_log"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), index=True, nullable=False)
+    channel = Column(String(30), nullable=False)
+    started_at = Column(DateTime, server_default=func.now())
+    finished_at = Column(DateTime, nullable=True)
+    status = Column(String(20), default="RUNNING")   # OK | FAILED | NOT_CONFIGURED
+    fetched = Column(Integer, default=0)
+    created = Column(Integer, default=0)
+    skipped = Column(Integer, default=0)
+    error = Column(Text, nullable=True)
+
+
+class OMSCourier(Base):
+    __tablename__ = "oms_couriers"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), index=True, nullable=False)
+    courier_code = Column(String(40), nullable=False)     # SHIPROCKET | DELHIVERY | BLUEDART | FEDEX | MANUAL
+    display_name = Column(String(120), nullable=True)
+    credentials_json = Column(Text, nullable=True)         # API creds (never committed in git)
+    is_active = Column(Boolean, default=False)             # becomes True once creds set + test passes
+    auto_awb = Column(Boolean, default=False)              # auto-generate AWB via API (else manual)
+    last_test_at = Column(DateTime, nullable=True)
+    last_test_status = Column(String(20), nullable=True)   # OK | FAILED | NOT_CONFIGURED
+    created_at = Column(DateTime, server_default=func.now())
+
+
 class OMSRoutingRule(Base):
     __tablename__ = "oms_routing_rules"
     id = Column(Integer, primary_key=True, autoincrement=True)
