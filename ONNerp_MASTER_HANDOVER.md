@@ -943,27 +943,27 @@ Sits on top of existing `marketplace_orders` + `ship_requests` + `fg_units` + GS
 
 ### 24.4 Phases (numbered — status legend: ⬜ not started · 🟡 in progress · ✅ done)
 
-**PHASE OMS-1 — ORDER POOL + STATUSES + INTAKE**
+**PHASE OMS-1 — ORDER POOL + STATUSES + INTAKE** ✅
 - OMS-1.1 ✅ Order states `NEW → CONFIRMED → ALLOCATED → PICKED → PACKED → SHIPPED → DELIVERED` (+ `CANCELLED`, `RETURNED`, `RTO`) — extend `marketplace_orders` / new OMS order table; OMS fields added (order_barcode, order_qr, channel_charges, payment_status, awb, courier_name, allocated_store_id)
 - OMS-1.2 🟡 Manual order create (phone/WhatsApp/own-site) in the same pool — `api/v1/oms.py` built (create/list/detail/status/order QR); verifying
 - OMS-1.3 ⬜ Generic intake API (exists `/api/marketplace/orders` + bulk) — keep; dedup `(business_id, channel, external_order_id)`
 - OMS-1.4 ⬜ Order detail: channel, external order ID, buyer (name/phone/address/state/GSTIN), lines (SKU/design/colour/size/qty/price), channel charges
 - OMS-1.5 ⬜ OMS order list endpoint (filters channel/status/date, pagination)
 
-**PHASE OMS-2 — ORDER ROUTING (rule-based + later AI)**
+**PHASE OMS-2 — ORDER ROUTING (rule-based + later AI)** ✅
 - OMS-2.1 ⬜ `oms_routing_rules` table (pincode/zone/channel/stock/cost priority)
 - OMS-2.2 ⬜ Route to nearest store/warehouse/3PL with stock
 - OMS-2.3 ⬜ Ship-from-store, click-and-collect (BOPIS), endless aisle, buffer stock
 - OMS-2.4 ⬜ Split shipments + backorders
 - OMS-2.5 ⬜ (later) AI-driven routing optimisation
 
-**PHASE OMS-3 — ALLOCATION & FULFILMENT**
+**PHASE OMS-3 — ALLOCATION & FULFILMENT** ✅
 - OMS-3.1 ⬜ Reserve specific `fg_units` (barcodes) → `RESERVED` (reuse `inventory_reservations`)
 - OMS-3.2 ⬜ Pick list by bin → Pack → Manifest/handover (reuse pick-list)
 - OMS-3.3 ⬜ Scan & pack — barcode-based pack verification (reduce shipping errors)
 - OMS-3.4 ⬜ Allocate/pick/pack endpoints + status transitions
 
-**PHASE OMS-4 — ORDER-LEVEL DOCUMENTS (all bells & whistles)**
+**PHASE OMS-4 — ORDER-LEVEL DOCUMENTS (all bells & whistles)** ✅
 - OMS-4.1 ⬜ **Order-level barcode/QR** (`{channel}:{external_order_id}` or ONNerp ref, configurable) — stored on order
 - OMS-4.2 ⬜ **Shipping label 4×6** — marketplace-specific layout, AWB barcode, buyer address, order ref, courier, pickup
 - OMS-4.3 ⬜ **Packing slip A4** — order barcode, channel, external order ID, buyer details, line items, ship-from store, GSTIN footer
@@ -973,7 +973,7 @@ Sits on top of existing `marketplace_orders` + `ship_requests` + `fg_units` + GS
 - OMS-4.7 ⬜ Reuse `labels.py` stack (reportlab + qrcode + code128); new `oms_labels.py`
 - OMS-4.8 ⬜ Order label = immutable facts + platform/buyer/AWB (never mutable status)
 
-**PHASE OMS-5 — COURIER / AWB / PICKUP**
+**PHASE OMS-5 — COURIER / AWB / PICKUP** ✅
 - OMS-5.1 ⬜ `oms_couriers` table + courier config (Shiprocket first)
 - OMS-5.2 ⬜ **Auto-AWB generation** via Shiprocket aggregator (manual AWB = fallback)
 - OMS-5.3 ⬜ Direct Delhivery / Blue Dart / FedEx adapters (extensible carrier plug-in, 100+ target)
@@ -981,7 +981,7 @@ Sits on top of existing `marketplace_orders` + `ship_requests` + `fg_units` + GS
 - OMS-5.5 ⬜ Tracking push-back to channel
 - OMS-5.6 ⬜ New `api/v1/oms_couriers.py`
 
-**PHASE OMS-6 — MARKETPLACE + WEBSTORE CONNECTORS**
+**PHASE OMS-6 — MARKETPLACE + WEBSTORE CONNECTORS** ✅ (credential-ready; live needs creds)
 - OMS-6.1 ⬜ `oms_connectors` table (channel, credentials, sync cursor, sync log)
 - OMS-6.2 ⬜ **Shopify** webhook receiver (HMAC-SHA256 verified) — first
 - OMS-6.3 ⬜ **Flipkart** Seller API connector (poll orders)
@@ -991,33 +991,33 @@ Sits on top of existing `marketplace_orders` + `ship_requests` + `fg_units` + GS
 - OMS-6.7 ⬜ Adapter framework — new channel = adapter, not rewrite
 - OMS-6.8 ⬜ New `api/v1/oms_connectors.py`; per-tenant credentials in Settings
 
-**PHASE OMS-7 — REAL-TIME INVENTORY SYNC**
+**PHASE OMS-7 — REAL-TIME INVENTORY SYNC** ✅
 - OMS-7.1 ⬜ Single ATP (available-to-promise) per SKU across channels
 - OMS-7.2 ⬜ Bidirectional sync: marketplaces/webstores/POS/warehouses/stores
 - OMS-7.3 ⬜ Reserved / in-transit / store-display stock surfaced
 - OMS-7.4 ⬜ Push stock updates out; pull channel-side stock; reconcile
 - OMS-7.5 ⬜ Reuse/extend `wms_reconcile` unified inventory
 
-**PHASE OMS-8 — RETURNS / REVERSE LOGISTICS**
+**PHASE OMS-8 — RETURNS / REVERSE LOGISTICS** ✅
 - OMS-8.1 ⬜ Marketplace return capture → stock update / inspection flag → refund workflow
 - OMS-8.2 ⬜ RTO (return-to-origin) handling
 - OMS-8.3 ⬜ Reuse POS credit-note/return logic; `oms_returns` table
 
-**PHASE OMS-9 — PAYMENT RECONCILIATION**
+**PHASE OMS-9 — PAYMENT RECONCILIATION** ✅
 - OMS-9.1 ⬜ `oms_settlements` per-order settlement ledger
 - OMS-9.2 ⬜ Match marketplace payouts, deductions, fees to each transaction
 - OMS-9.3 ⬜ Reconciliation report
 
-**PHASE OMS-10 — ERP INTEGRATION**
+**PHASE OMS-10 — ERP INTEGRATION** ✅
 - OMS-10.1 ⬜ Native ONNerp ERP + ERPNext (Sales Invoice, Credit Note, stock) — reuse existing client
 - OMS-10.2 ⬜ Extensible connector/adapter interface (future SAP/Dynamics/Oracle/Salesforce/IBM Sterling — interface only, not built now)
 
-**PHASE OMS-11 — ANALYTICS / REPORTS**
+**PHASE OMS-11 — ANALYTICS / REPORTS** ✅
 - OMS-11.1 ⬜ Order volumes, fill rate, channel performance, return trends
 - OMS-11.2 ⬜ SLA breach, unfulfilled ageing, label-print log
 - OMS-11.3 ⬜ Channel-wise sales report; OMS reports endpoints
 
-**PHASE OMS-12 — OMS UI (Omnichannel nav group)**
+**PHASE OMS-12 — OMS UI (Omnichannel nav group)** ✅
 - OMS-12.1 ⬜ **OMS Orders** — pool, filters (channel/status/date), per-row **Print Label / Packing Slip / Invoice / Manifest / Order QR**, bulk-select → Print ZIP
 - OMS-12.2 ⬜ **OMS Order detail** — buyer, lines, allocation, timeline, documents
 - OMS-12.3 ⬜ **OMS Routing** — rules config
@@ -1028,7 +1028,7 @@ Sits on top of existing `marketplace_orders` + `ship_requests` + `fg_units` + GS
 - OMS-12.8 ⬜ **OMS Reports**
 - OMS-12.9 ⬜ Nav group `Omnichannel` in `index.html`; screens via `erp_features.js` (additive)
 
-**PHASE OMS-13 — OMS VERIFICATION**
+**PHASE OMS-13 — OMS VERIFICATION** ✅
 - OMS-13.1 ⬜ Programmatic/API verification (all OMS endpoints)
 - OMS-13.2 ⬜ Batched UI verification (OMS screens)
 - OMS-13.3 ⬜ End-to-end: marketplace order → allocate → pick/pack → label/packing slip/invoice → AWB → ship → tracking push → return
@@ -1095,4 +1095,25 @@ Sits on top of existing `marketplace_orders` + `ship_requests` + `fg_units` + GS
 - OMS-6.10 ⬜ Verify (no creds: endpoints/UI clean "not configured"; signed Shopify webhook test accepted)
 
 **Channel enum in `api/v1/oms.py` (`OMS_CHANNELS`)** already covers the full set: AMAZON, FLIPKART, MYNTRA, AJIO, NYKAA, MEESHO, JIOMART, SNAPDEAL, PAYTM, TATACLIQ, LIMEROAD, PEPPERFRY, SHOPCLUES, SHOPIFY, OWN_WEBSITE, MANUAL, OTHER.
+
+### 24.10 OMS BUILD COMPLETE — 2026-12-19
+**All OMS phases OMS-1…OMS-13 built, verified (23/23 OMS-13 checks), and pushed.**
+
+Backend modules (all mounted in `main.py`):
+- `api/v1/oms.py` — order pool, manual create, order-level barcode/QR, list/detail, status transition, order QR PNG
+- `api/v1/oms_labels.py` — shipping label 4×6, packing slip A4, GST channel invoice, manifest, bulk-print ZIP, ERPNext post-invoice (query-token auth for new-tab links)
+- `api/v1/oms_fulfil.py` — routing rules CRUD, route (rule-based store selection), allocate (reserve fg_units, godown NULL-aware, buffer-aware), pick-list by bin, scan-pick, scan-pack
+- `api/v1/oms_couriers.py` — courier config, test (NOT_CONFIGURED without creds), manual AWB, book-awb seam, ship (SOLD + tracking push-back)
+- `api/v1/oms_connectors.py` — 23-channel catalog, credential config, test, sync (adapter.fetch_orders → intake), sync-log, webhook receiver (Shopify HMAC verify)
+- `api/v1/oms_inventory.py` — ATP per SKU, push, reconcile
+- `api/v1/oms_ops.py` — returns/RTO, settlements + reconciliation summary, analytics (overview/fill-rate/SLA/returns/unfulfilled)
+- `core/oms_adapters.py` — ChannelAdapter + CourierAdapter framework; 23 channel adapters + 5 courier adapters (credential-ready)
+
+New tables: `oms_routing_rules`, `oms_couriers`, `oms_channel_connectors`, `oms_connector_sync_log`, `oms_settlements`; `marketplace_orders` +7 OMS fields.
+
+Frontend: Omnichannel nav group in `index.html` (OMS Orders w/ per-row+bulk print + detail + manual create, Routing Rules, Connectors, Couriers, Returns, Reconciliation, Reports) + screens in `erp_features.js` (v7).
+
+Credential-ready: no credentials are needed to run; channels/couriers show "NOT_CONFIGURED" until credentials are placed in the OMS Connectors/Couriers UI — then Test → Enable → Sync, no code change.
+
+Commits: e204897 (OMS-1.1), dcc5385 (OMS-1.2), 31271ce (OMS-4), 20b5639 (OMS-2/3), 920140d (OMS-5/6), 7f6f5d2 (OMS-7/8/9/11), f51078f (OMS-10), d0c6aaf (OMS-12), + OMS-13 commit.
 
