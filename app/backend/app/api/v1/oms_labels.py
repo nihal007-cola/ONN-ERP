@@ -423,3 +423,129 @@ def _channel_invoice_bytes(db: Session, business_id: str, o: MarketplaceOrder) -
     c.setFont("Helvetica", 7); c.drawString(15 * mm, 10 * mm, _company_footer(db, business_id)[:120])
     c.showPage(); c.save()
     return buf.getvalue()
+
+
+# ---------- OMS-10: push channel invoice to ERPNext (Sales Invoice, submitted) ----------
+@router.post("/orders/{order_id}/post-invoice")
+def post_invoice_erpnext(order_id: int, db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    """Push the OMS channel invoice to ERPNext as a submitted Sales Invoice."""
+    import asyncio
+    from ...erpnext.client import erpnext_client
+
+    o = _order(db, business_id, order_id)
+    lines = _lines(db, o)
+    if not lines:
+        raise HTTPException(400, "Order has no lines")
+
+    # customer: ensure exists, fallback to Walk-in
+    erp_customer = o.buyer_name or "Walk-in Customer"
+    try:
+        existing = asyncio.run(erpnext_client.get_list("Customer", fields=["name"], filters={"name": erp_customer}, limit=1))
+        if not existing:
+            try:
+                asyncio.run(erpnext_client.create_doc("Customer", {
+                    "customer_name": erp_customer, "customer_group": "Retail", "territory": "All Territories",
+                }))
+            except Exception:
+                erp_customer = "Walk-in Customer"
+    except Exception:
+        erp_customer = "Walk-in Customer"
+
+    st = db.query(Store).filter(Store.id == o.allocated_store_id).first() if o.allocated_store_id else None
+    store_state = (getattr(st, "state", None) if st else None) or DEFAULT_STATE
+    is_inter = bool(o.buyer_state and o.buyer_state.strip().lower() != store_state.strip().lower())
+
+    items = []
+    for l in lines:
+        rate = float(l.unit_price or 0)
+        from ...core.gst import apparel_tax_rate
+        tax_rate = float(apparel_tax_rate(rate))
+        slab = "12%" if tax_rate >= 12 else "5%"
+        tmpl = f"GST {slab} {'IGST' if is_inter else 'WB'} - ONNA"
+        wh = (getattr(st, "erpnext_warehouse", None) if st else None) or "Stores - ONNA"
+        items.append({
+            "item_code": l.sku or "FG-TEST-001", "qty": int(l.qty or 1),
+            "price_list_rate": rate, "rate": rate,
+            "warehouse": wh, "gst_hsn_code": DEFAULT_HSN, "item_tax_template": tmpl,
+        })
+    payload = {
+        "customer": erp_customer,
+        "company": "ONN Apparel", "posting_date": datetime.now().date().isoformat(),
+        "selling_price_list": "Standard Selling", "price_list_currency": "INR", "plc_conversion_rate": 1,
+        "currency": "INR", "conversion_rate": 1, "update_stock": 1,
+        "items": items,
+    }
+    erp_inv = None
+    try:
+        inv = asyncio.run(erpnext_client.create_doc("Sales Invoice", payload))
+        try:
+            asyncio.run(erpnext_client.submit_doc("Sales Invoice", inv.get("name")))
+        except Exception as se:
+            print("OMS invoice submit failed:", str(se)[:200])
+        erp_inv = inv.get("name")
+    except Exception as e:
+        raise HTTPException(400, f"ERPNext Sales Invoice push failed: {str(e)[:200]}")
+    return {"success": True, "order_id": o.id, "erpnext_invoice": erp_inv}
+
+
+# ---------- OMS-10: push channel invoice to ERPNext (Sales Invoice, submitted) ----------
+@router.post("/orders/{order_id}/post-invoice")
+def post_invoice_erpnext(order_id: int, db: Session = Depends(get_db), business_id: str = Depends(current_business_id)):
+    """Push the OMS channel invoice to ERPNext as a submitted Sales Invoice."""
+    import asyncio
+    from ...erpnext.client import erpnext_client
+
+    o = _order(db, business_id, order_id)
+    lines = _lines(db, o)
+    if not lines:
+        raise HTTPException(400, "Order has no lines")
+
+    # customer: ensure exists, fallback to Walk-in
+    erp_customer = o.buyer_name or "Walk-in Customer"
+    try:
+        existing = asyncio.run(erpnext_client.get_list("Customer", fields=["name"], filters={"name": erp_customer}, limit=1))
+        if not existing:
+            try:
+                asyncio.run(erpnext_client.create_doc("Customer", {
+                    "customer_name": erp_customer, "customer_group": "Retail", "territory": "All Territories",
+                }))
+            except Exception:
+                erp_customer = "Walk-in Customer"
+    except Exception:
+        erp_customer = "Walk-in Customer"
+
+    st = db.query(Store).filter(Store.id == o.allocated_store_id).first() if o.allocated_store_id else None
+    store_state = (getattr(st, "state", None) if st else None) or DEFAULT_STATE
+    is_inter = bool(o.buyer_state and o.buyer_state.strip().lower() != store_state.strip().lower())
+
+    items = []
+    for l in lines:
+        rate = float(l.unit_price or 0)
+        from ...core.gst import apparel_tax_rate
+        tax_rate = float(apparel_tax_rate(rate))
+        slab = "12%" if tax_rate >= 12 else "5%"
+        tmpl = f"GST {slab} {'IGST' if is_inter else 'WB'} - ONNA"
+        wh = (getattr(st, "erpnext_warehouse", None) if st else None) or "Stores - ONNA"
+        items.append({
+            "item_code": l.sku or "FG-TEST-001", "qty": int(l.qty or 1),
+            "price_list_rate": rate, "rate": rate,
+            "warehouse": wh, "gst_hsn_code": DEFAULT_HSN, "item_tax_template": tmpl,
+        })
+    payload = {
+        "customer": erp_customer,
+        "company": "ONN Apparel", "posting_date": datetime.now().date().isoformat(),
+        "selling_price_list": "Standard Selling", "price_list_currency": "INR", "plc_conversion_rate": 1,
+        "currency": "INR", "conversion_rate": 1, "update_stock": 1,
+        "items": items,
+    }
+    erp_inv = None
+    try:
+        inv = asyncio.run(erpnext_client.create_doc("Sales Invoice", payload))
+        try:
+            asyncio.run(erpnext_client.submit_doc("Sales Invoice", inv.get("name")))
+        except Exception as se:
+            print("OMS invoice submit failed:", str(se)[:200])
+        erp_inv = inv.get("name")
+    except Exception as e:
+        raise HTTPException(400, f"ERPNext Sales Invoice push failed: {str(e)[:200]}")
+    return {"success": True, "order_id": o.id, "erpnext_invoice": erp_inv}
