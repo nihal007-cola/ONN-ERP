@@ -143,6 +143,24 @@ class ShipRequest(Base):
     shipped_at = Column(DateTime, nullable=True)
 
 
+class OMSRoutingRule(Base):
+    __tablename__ = "oms_routing_rules"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), index=True, nullable=False)
+    name = Column(String(120), nullable=False)
+    priority = Column(Integer, default=100)           # lower = higher priority
+    channel = Column(String(20), nullable=True)       # NULL = all channels
+    pincode_prefix = Column(String(20), nullable=True)  # NULL = any
+    state = Column(String(50), nullable=True)         # NULL = any
+    prefer_store_type = Column(String(20), nullable=True)  # RETAIL | WAREHOUSE | GODOWN | NULL
+    prefer_store_id = Column(String(50), nullable=True)
+    fallback_store_id = Column(String(50), nullable=True)
+    allow_split = Column(Boolean, default=True)
+    buffer_stock = Column(Integer, default=0)         # units kept as buffer
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+
 class InventoryReservation(Base):
     __tablename__ = "inventory_reservations"
     id = Column(Integer, primary_key=True, autoincrement=True)
