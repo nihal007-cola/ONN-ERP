@@ -944,8 +944,8 @@ Sits on top of existing `marketplace_orders` + `ship_requests` + `fg_units` + GS
 ### 24.4 Phases (numbered — status legend: ⬜ not started · 🟡 in progress · ✅ done)
 
 **PHASE OMS-1 — ORDER POOL + STATUSES + INTAKE**
-- OMS-1.1 ⬜ Order states `NEW → CONFIRMED → ALLOCATED → PICKED → PACKED → SHIPPED → DELIVERED` (+ `CANCELLED`, `RETURNED`, `RTO`) — extend `marketplace_orders` / new OMS order table
-- OMS-1.2 ⬜ Manual order create (phone/WhatsApp/own-site) in the same pool
+- OMS-1.1 ✅ Order states `NEW → CONFIRMED → ALLOCATED → PICKED → PACKED → SHIPPED → DELIVERED` (+ `CANCELLED`, `RETURNED`, `RTO`) — extend `marketplace_orders` / new OMS order table; OMS fields added (order_barcode, order_qr, channel_charges, payment_status, awb, courier_name, allocated_store_id)
+- OMS-1.2 🟡 Manual order create (phone/WhatsApp/own-site) in the same pool — `api/v1/oms.py` built (create/list/detail/status/order QR); verifying
 - OMS-1.3 ⬜ Generic intake API (exists `/api/marketplace/orders` + bulk) — keep; dedup `(business_id, channel, external_order_id)`
 - OMS-1.4 ⬜ Order detail: channel, external order ID, buyer (name/phone/address/state/GSTIN), lines (SKU/design/colour/size/qty/price), channel charges
 - OMS-1.5 ⬜ OMS order list endpoint (filters channel/status/date, pagination)
@@ -1063,4 +1063,36 @@ Sits on top of existing `marketplace_orders` + `ship_requests` + `fg_units` + GS
 4. OMS-6 connectors: Shopify → Flipkart → Amazon → full Indian set
 5. OMS-7 inventory sync · OMS-8 returns · OMS-9 reconciliation · OMS-10 ERP integration · OMS-11 analytics
 6. OMS-12 UI · OMS-13 verification
+
+### 24.9 AMENDMENT (2026-12-19) — CREDENTIAL-READY CONNECTORS (OMS-6)
+
+**Decision (locked):** No marketplace/courier/GSP credentials are available now. The connector layer is built **code-complete and credential-ready** — when credentials arrive, they are placed in the **OMS Connectors UI** and the channel goes live with **no further code change**.
+
+**What every channel gets (all 13 marketplaces + 7 webstores + couriers + GSP):**
+1. **Adapter** implementing a common interface: `connect(creds) → verify`, `fetch_orders(since) → normalized orders`, `push_status(order, status, awb/tracking)`, `cancel(order)`.
+2. **Credentials store** — per-tenant (connector table / Settings) — never committed.
+3. **Poller / webhook receiver** wired to the adapter.
+4. **Order mapper** — channel payload → `MarketplaceOrder`/`MarketplaceOrderLine` (the normalized intake `_create_one` already consumes).
+5. **Sync log + cursor** — incremental re-fetch.
+6. **OMS Connectors UI** — pick channel → paste credentials → Test connection → Enable → Sync now → view sync log.
+
+**Honest caveats:**
+- API call shapes written from each provider's docs; well-known ones (Shopify, Flipkart Seller API v3, Amazon SP-API, Shiprocket) are close to live-ready; gated long-tail channels (Myntra/Ajio/Meesho/Nykaa/JioMart/Snapdeal/Paytm/TataCliq/Limeroad/Pepperfry/Shopclues) are scaffolded to the documented pattern — first live call may need field-level adjustment against the real sandbox.
+- Webhook-based (Shopify) fully live-ready (HMAC verify + deterministic JSON map).
+- `Test connection` returns "not configured" without creds; hits real auth/ping with creds.
+- No credentials in git — connector table/UI only, per-tenant.
+
+**OMS-6 build (this session, in order):**
+- OMS-6.1 ⬜ `oms_connectors` table (channel, creds JSON, enabled, cursor, last_sync, status) + `oms_connector_sync_log`
+- OMS-6.2 ⬜ Adapter framework (`oms_connectors/base.py`: ChannelAdapter interface + registry + get_adapter)
+- OMS-6.3 ⬜ Webhook receiver (`POST /api/oms/webhooks/{channel}`) + manual sync trigger + order mapper
+- OMS-6.4 ⬜ Shopify adapter (webhook HMAC + Admin API fetch + fulfillment push)
+- OMS-6.5 ⬜ Flipkart adapter (Seller API v3)
+- OMS-6.6 ⬜ Amazon adapter (SP-API LWA)
+- OMS-6.7 ⬜ Courier adapters — Shiprocket (auto-AWB), Delhivery, Blue Dart, FedEx + manual AWB fallback
+- OMS-6.8 ⬜ Long-tail channel stubs — Myntra, Ajio, Meesho, Nykaa, JioMart, Snapdeal, Paytm, TataCliq, Limeroad, Pepperfry, Shopclues + Magento/WooCommerce/BigCommerce/OpenCart/Zencommerce/Shopify Plus (adapter subclasses, creds-configurable)
+- OMS-6.9 ⬜ OMS Connectors UI (Omnichannel nav)
+- OMS-6.10 ⬜ Verify (no creds: endpoints/UI clean "not configured"; signed Shopify webhook test accepted)
+
+**Channel enum in `api/v1/oms.py` (`OMS_CHANNELS`)** already covers the full set: AMAZON, FLIPKART, MYNTRA, AJIO, NYKAA, MEESHO, JIOMART, SNAPDEAL, PAYTM, TATACLIQ, LIMEROAD, PEPPERFRY, SHOPCLUES, SHOPIFY, OWN_WEBSITE, MANUAL, OTHER.
 
