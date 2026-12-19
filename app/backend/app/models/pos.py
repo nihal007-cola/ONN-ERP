@@ -143,6 +143,25 @@ class ShipRequest(Base):
     shipped_at = Column(DateTime, nullable=True)
 
 
+class OMSSettlement(Base):
+    __tablename__ = "oms_settlements"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    business_id = Column(String(50), index=True, nullable=False)
+    order_id = Column(Integer, nullable=True, index=True)
+    channel = Column(String(30), nullable=True)
+    external_order_id = Column(String(120), nullable=True)
+    gross_amount = Column(Numeric(12, 2), default=0)
+    commission = Column(Numeric(12, 2), default=0)
+    shipping_fee = Column(Numeric(12, 2), default=0)
+    other_deductions = Column(Numeric(12, 2), default=0)
+    net_payout = Column(Numeric(12, 2), default=0)
+    payout_ref = Column(String(120), nullable=True)
+    payout_date = Column(DateTime, nullable=True)
+    reconciled = Column(Boolean, default=False)
+    variance = Column(Numeric(12, 2), default=0)
+    created_at = Column(DateTime, server_default=func.now())
+
+
 class OMSChannelConnector(Base):
     __tablename__ = "oms_channel_connectors"
     id = Column(Integer, primary_key=True, autoincrement=True)
